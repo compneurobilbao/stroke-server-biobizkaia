@@ -4,6 +4,7 @@
   "name": "stroke-server",
   "description": "A research platform that runs stroke neuroimaging pipelines (lesion quality control, normalisation to MNI152, functional and structural disconnection, cognitive profiles and research reports) on a web server and on an HPC cluster. Every processing tool is a versioned container step behind a JSON Schema contract, reference data are versioned bundles identified by content digests, and every run records its provenance (step versions, image digests, parameters, inputs, outputs and bundles), exportable as W3C PROV. Research use only, not for clinical decisions.",
   "version": "0.1.0",
+  "license": "https://spdx.org/licenses/MIT",
   "codeRepository": "https://github.com/compneurobilbao/stroke-server-biobizkaia",
   "url": "https://github.com/compneurobilbao/stroke-server-biobizkaia",
   "issueTracker": "https://github.com/compneurobilbao/stroke-server-biobizkaia/issues",

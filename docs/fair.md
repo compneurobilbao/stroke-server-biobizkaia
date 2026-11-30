@@ -87,9 +87,6 @@ What the platform does:
 
 Gaps:
 
-- **No licence for the platform repository itself.** The repository has no `LICENSE` file (step
-  wrappers and the step SDK declare MIT in their own manifests); choosing one is an owner
-  decision. `CITATION.cff` and `codemeta.json` therefore declare no licence.
 - The research report does not yet have a "how to cite" section. The step implementations and
   their digests are in the report's provenance table, but bundle citations and licences are not
   in the run record the report reads (bundles appear only with id, version and digest), so adding
