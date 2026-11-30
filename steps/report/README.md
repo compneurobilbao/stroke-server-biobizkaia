@@ -34,6 +34,11 @@ These keys and the sections 5.4 and 5.5 exist only when the record has the infor
 
 - A platform that offers synthetic example lesions stores an attached example with the reserved declared origin `external-tool` / `stroke-server-example`. When any input of the run record carries it, the report adds the note `synthetic_example_input` (`report_version` 1.3), the first page shows the box "Example input: synthetic lesion, not patient data" below the research-use box (Spanish template: the same in Spanish) and section 6 repeats it. No new input or contract field is needed: the origin is read from the run record (contract 1.2, `inputs[].origin`), so a record without it gives the content of 0.4.0 apart from the version fields (`report_version`, `generator.version`).
 
+## Version 0.5.1: optional fields of the inputs
+
+- Every field that an input schema leaves optional is read with its schema default. 0.5.0 failed with a Jinja2 `UndefinedError` (the templates use `StrictUndefined`) on a COGNET profile without `bundle.synthetic`, which `cognet-stroke` writes only for a synthetic bundle, so a run with a real concept-maps bundle had no report. An absent `synthetic` now means not synthetic, and `report.json` always carries `cognitive_profile.bundle.synthetic` (`report_version` stays 1.3). Inputs that 0.5.0 accepted give the same content apart from `generator.version`.
+- Tests stage, for every run record in `tests/data`, the smallest cognet profile and run record their schemas accept (every member whose removal keeps the document valid is dropped) and a lesion QC with only the fields the report requires, and render both languages; a PDF test checks the text of that case.
+
 ## Outputs
 
 - **PDF** (Jinja2 templates in `src/research_report_step/templates/`, rendered by WeasyPrint with `data:` images only, no network): research-use banner in the running header of every page ("for research use only, not for clinical decisions"), summary, lesion section with an orthogonal-view figure (nilearn `plot_roi`), functional disconnection map (nilearn `plot_stat_map`), tract disconnection table and bar chart, COGNET domain table, and a provenance section with the image reference and digest of every slot of the run, the reference bundles and the SHA-256 of every artefact the report read. English and Spanish are separate templates; Spanish text lives only there.

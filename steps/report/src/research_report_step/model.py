@@ -187,11 +187,16 @@ def cognet_section(profile: dict | None) -> dict:
                 }
             )
     sig_concepts.sort(key=lambda c: (c["domain"], c["concept"]))
+    # bundle.synthetic is optional in the profile schema (COGNET-STROKE writes it only for a
+    # synthetic bundle, as bundle.yaml defaults it to false): absent means not synthetic. The
+    # report always states it, so the templates read a defined value.
+    bundle = dict(profile["bundle"])
+    bundle["synthetic"] = bool(bundle.get("synthetic", False))
     section = {
         "status": "available",
         "profile_version": profile["profile_version"],
         "method": profile["method"],
-        "bundle": profile["bundle"],
+        "bundle": bundle,
         "n_concepts": len(profile["concepts"]),
         "domains": sorted(profile["domains"], key=lambda d: d["domain"]),
         "significant_concepts": sig_concepts,
