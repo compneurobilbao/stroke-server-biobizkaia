@@ -1,11 +1,7 @@
 """Storage usage (docs/data-model.md section 6 "quota" and section 12, owner decision 4).
 
 Usage of a user = ``size_bytes`` of every input file plus every stored artefact of the
-user's non-deleted cases, whatever API created them. Since the legacy cut-over
-(migration 0012) a legacy upload is a case with one ``legacy_upload`` input file, so the
-legacy endpoints, the users endpoint and /api/v1 all count the same bytes. Legacy
-artefacts back-filled from ``studies`` have no recorded size and count as 0 until a
-later command fills it.
+user's non-deleted cases; the users endpoint and /api/v1 count the same bytes.
 """
 
 from __future__ import annotations

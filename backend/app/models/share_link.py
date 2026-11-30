@@ -13,12 +13,6 @@ class ShareLink(Base):
     __tablename__ = "share_links"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    # Nullable since migration 0012 (legacy cut-over): links of cases that have no
-    # legacy study have none. Dropped by migration 0014.
-    study_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("studies.id"), index=True
-    )
-    # NOT NULL since migration 0012; the legacy share endpoints address links by case.
     case_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("cases.id"), nullable=False, index=True
     )
@@ -37,5 +31,4 @@ class ShareLink(Base):
     last_accessed_at: Mapped[datetime | None] = mapped_column(DateTime)
     access_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
-    study = relationship("Study", back_populates="share_links")
     created_by = relationship("User", back_populates="share_links")

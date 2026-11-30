@@ -1,84 +1,8 @@
 # Processing Pipeline
 
-Processing takes between minutes and an hour, so it is never run inside the HTTP request. The API prepares data and enqueues; the worker runs the configured processor (legacy studies, diagram below) or the pipeline orchestrator (pipeline runs, [Pipeline Orchestrator](#pipeline-orchestrator)).
+Processing takes between minutes and hours, so it is never run inside the HTTP request. The API creates the case and the run and enqueues it; the `pipeline-worker` runs the pipeline orchestrator ([Pipeline Orchestrator](#pipeline-orchestrator)), which runs each step through an executor ([Executor Interface](#executor-interface)).
 
-```mermaid
-sequenceDiagram
-  participant U as User
-  participant F as Frontend
-  participant A as FastAPI
-  participant D as PostgreSQL
-  participant R as Redis
-  participant W as Celery Worker
-  participant P as Processor Adapter
-  participant S as External script
-  participant FS as Filesystem
-  participant N as Notifications/SMTP
-  U->>F: Selects T1w .nii.gz and BIDS subject
-  F->>A: POST /api/studies/upload
-  A->>FS: Stores input/original
-  A->>FS: Prepares bids_project/data
-  A->>D: Creates Study and ProcessingJob
-  A->>R: Enqueues task
-  A-->>F: 201 queued
-  R->>W: Delivers task
-  W->>D: processing
-  W->>P: run(input, output, study_id, logs, bids_project)
-  P->>S: Runs configured backend
-  S->>FS: Generates dummy PDF or Preproc
-  P-->>W: Result and detected generated files
-  W->>FS: Renders NIfTI with FSL slicer
-  W->>FS: Generates technical PDF and ZIP if applicable
-  W->>D: completed or failed
-  W->>N: Records internal notice and optional email
-  F->>A: Queries studies
-  F->>A: Queries notifications
-  F->>A: Downloads technical PDF / ZIP
-  U->>F: Cancels a queued or running study
-  F->>A: POST /api/studies/{id}/cancel
-  A->>R: Revokes pending task or requests SIGTERM termination
-  W->>D: canceled if the task was running
-```
-
-## Adapter Contract
-
-Input:
-
-- `input_dir`
-- `output_dir`
-- `study_id`
-- `logs_dir`
-- configured backend (`PROCESSOR_BACKEND`)
-
-Output:
-
-- success/error.
-- exit code.
-- PDF path, if the backend generates one or if the platform creates a technical PDF.
-- paths of PNGs rendered from NIfTI, if applicable.
-- list of generated files.
-- ZIP path, if applicable.
-- technical log.
-- error message.
-- duration.
-
-The adapter is the stable boundary between the platform and any external processor. The API, the GUI and the queue must not depend on the specific script or on the Docker image used for processing. If `compneuro-anatproc` is replaced in the future, the change must be concentrated in the adapter, the configuration and, if needed, the worker's Dockerfile.
-
-The adapter chooses the command according to `PROCESSOR_BACKEND`. The `dummy` backend runs `PROCESSOR_COMMAND` with placeholders:
-
-```env
-PROCESSOR_COMMAND=python /app/external_processor/dummy_processor.py --input {input_dir} --output {output_dir} --study-id {study_id}
-```
-
-The adapter validates the input, creates the output, captures stdout/stderr and stores logs. In `dummy` it checks that at least one PDF is generated. In `compneuro` it runs `COMPNEURO_COMMAND`, by default `bash /app/src/apreproc_launcher.sh`, checks exit code `0` and validates that `Preproc/BET` and `Preproc/ProbTissue` exist. The external command runs in its own process group so that it can be terminated if the user cancels a study that has already started.
-
-For another script or container, the minimum interface expected by the platform is:
-
-- read the data prepared by the platform, normally under `input_dir` or `/project/data` depending on the backend.
-- write results to the expected output folder, preferably `output/Preproc` to reuse the current post-processing.
-- finish with exit code `0` only if the results are complete.
-- write enough stdout/stderr for diagnostics; the worker stores it in `logs/processor.log`.
-- not generate `outputs.zip` as a main responsibility: the downloadable ZIP is created by the platform with `processor_adapter/output_packager.py`.
+The earlier single-processor flow (upload a study, run the legacy processor through `processor_adapter/`, technical PDF) and its processor, `compneuro-anatproc` or a development dummy, were used only for tests and were removed in LEGACY-01; see [data-model.md section 10](data-model.md#10-the-legacy-studies-model-historical). New processing tools enter only as steps under the step contract.
 
 ## Executor Interface
 
@@ -118,18 +42,11 @@ if executor.poll(handle).finished:
     executor.cleanup(handle)
 ```
 
-**`subprocess` executor.** Runs a local command (a step installed on the worker host, or a legacy adapter) on POSIX hosts. Contract paths are per-attempt directories under `work_dir` (`in/`, `out/`, `ref/`, `tmp/`, `logs/`); placeholders `{in_dir}`, `{out_dir}`, `{params}`, `{ref_dir}`, `{tmp_dir}` in the command are replaced by them, and without a command the contract command `/usr/local/bin/run --in … --out … --params …` is used. The environment is clean: `PATH` plus the contract variables (`HOME` and `TMPDIR` pointing to the attempt's `tmp/`, `TZ=UTC`, `STEP_CPUS` and the thread variables, `STEP_MEMORY_MB`, `STEP_GPUS`). Each attempt runs under a small supervisor process in its own session that starts the command in a new process group, writes stdout and stderr in order to `logs/step.log`, enforces the timeout, sends `SIGTERM` then `SIGKILL` to the whole group, kills anything left in the group when the command exits, and writes `.executor/status.json` with exit code and usage. `poll` reads that file, so it works from a persisted handle after the worker process restarts; if the host or container restarts, the attempt is lost and reported as `terminated`, and the step's process group is killed only if its leader is gone or is verified by the start time recorded in `child.json` (a reused PID is never signalled). No container isolation is applied (read-only root, network, UID, memory limit): steps that need it run under the docker or slurm executors.
-
-**Legacy adapters.** `processor_adapter/executor_bridge.py` runs the unchanged `DummyProcessorAdapter` and `CompneuroAnatprocAdapter` through this executor: `legacy_invocation(...)` builds the invocation, `run_legacy(executor, invocation)` returns the usual `ProcessorResult`. Legacy commands see the worker's environment minus secrets (`*PASSWORD*`, `*SECRET*`, `*TOKEN*`, `*_KEY`, `DATABASE_URL`, `CELERY_*`, `SMTP_*`, `AUTH_*`, `REDIS_*`), plus the contract variables; the anatproc lock and `/project` symlink behave as before. Timeouts and cancellation are owned by the executor.
+**`subprocess` executor.** Runs a local command (a step installed on the worker host) on POSIX hosts. Contract paths are per-attempt directories under `work_dir` (`in/`, `out/`, `ref/`, `tmp/`, `logs/`); placeholders `{in_dir}`, `{out_dir}`, `{params}`, `{ref_dir}`, `{tmp_dir}` in the command are replaced by them, and without a command the contract command `/usr/local/bin/run --in … --out … --params …` is used. The environment is clean: `PATH` plus the contract variables (`HOME` and `TMPDIR` pointing to the attempt's `tmp/`, `TZ=UTC`, `STEP_CPUS` and the thread variables, `STEP_MEMORY_MB`, `STEP_GPUS`). Each attempt runs under a small supervisor process in its own session that starts the command in a new process group, writes stdout and stderr in order to `logs/step.log`, enforces the timeout, sends `SIGTERM` then `SIGKILL` to the whole group, kills anything left in the group when the command exits, and writes `.executor/status.json` with exit code and usage. `poll` reads that file, so it works from a persisted handle after the worker process restarts; if the host or container restarts, the attempt is lost and reported as `terminated`, and the step's process group is killed only if its leader is gone or is verified by the start time recorded in `child.json` (a reused PID is never signalled). No container isolation is applied (read-only root, network, UID, memory limit): steps that need it run under the docker or slurm executors.
 
 ## Pipeline Orchestrator
 
-`orchestrator/` runs declarative pipelines (`pipeline.yaml`, [docs/contracts/pipeline.md](contracts/pipeline.md), [ADR-0002](adr/0002-declarative-pipelines-own-orchestrator.md)) over the run tables of [docs/data-model.md](data-model.md) (`pipeline_runs`, `run_slots`, `run_slot_bundles`, `step_runs`, `artifacts`, `reports`). Two kinds of run exist side by side until the legacy aliases are removed (migration 0014):
-
-| Run | Created by | Driven by | Worker task |
-|---|---|---|---|
-| Pipeline run (`pipeline_id` of a loaded `pipeline.yaml`) | `orchestrator.resolution.create_run` (called by the run API, F0-30) | `orchestrator.engine.Orchestrator` | `worker.tasks.run_pipeline(run_id)` |
-| Legacy run (`pipeline_id = 'legacy'`, one `legacy` slot) | `POST /api/studies/upload` (alias over the case model since migration 0012) | the legacy flow above | `worker.tasks.process_study(study_id, job_id)`, with study id = case id and job id = attempt id |
+`orchestrator/` runs declarative pipelines (`pipeline.yaml`, [docs/contracts/pipeline.md](contracts/pipeline.md), [ADR-0002](adr/0002-declarative-pipelines-own-orchestrator.md)) over the run tables of [docs/data-model.md](data-model.md) (`pipeline_runs`, `run_slots`, `run_slot_bundles`, `step_runs`, `artifacts`, `reports`). Runs are created by the run API (`orchestrator.resolution.create_run`), driven by `orchestrator.engine.Orchestrator` and executed by the Celery task `worker.tasks.run_pipeline(run_id)` on the `pipelines` queue. Cases back-filled from legacy studies still carry runs with `pipeline_id = 'legacy'` until the purge command deletes them ([deployment.md](deployment.md#removing-the-legacy-test-data-legacy-01)); the orchestrator never drives them and the v1 API hides them.
 
 ### Modules
 
@@ -199,7 +116,7 @@ Rules:
 - Lost submissions: a driver that stopped between `submit` and recording the handle leaves the attempt `queued` with a used work directory. The next driver calls `executor.adopt` for that attempt. If the job exists it is adopted (`executor_state.adopted`) and polled, collected and checked like any other, so its real outcome counts; the inputs are re-resolved (artefacts are immutable, and the staged `run_provenance.json` of the attempt is reused) to record what the job received. If no job was started, or the executor cannot adopt, the attempt fails with `lost_submission` and is retried. A driver that loses its lease right after `submit` cancels the job it could not record; if the next driver adopts that job, its `canceled` outcome without a cancel request on the run is recorded as `lost_submission` (retried), not as a user cancellation. Every path that finishes a `queued` attempt without a handle (user cancel, pipeline gone, manifest gone) first adopts a job a lost submission may have left, so it is stopped and cleaned up rather than left running unseen. A job that is kept only to be stopped is recorded with `executor_state.abandon` (`{outcome, code, message}`): it is canceled, waited for and cleaned up like any attempt, and the attempt then gets exactly that outcome whatever the job did (for example `bundle_unavailable` when an adopted job's bundles can no longer be resolved). A job that could not be recorded at all (the attempt was canceled by the API while it was being submitted) is canceled and given `discard_wait_seconds` (10 s) to stop; if it is still stopping, its handle is kept in `executor_state.pending_cleanup` of the final attempt and later ticks of the run clean it up. `subprocess.adopt` refuses a work directory with a request but no supervisor record (a supervisor of an earlier release may still run there), leaving the files in place; the attempt is retried in a new directory.
 - Pipeline no longer loaded (same id, version and SHA-256): without live attempts the run fails at once with `failure_code = 'pipeline_unavailable'`. With live attempts the condition may be transient (a worker with an outdated `PIPELINES_DIR`), so the task leaves the run (`LOST`) for `ORCHESTRATOR_PIPELINE_UNAVAILABLE_GRACE_SECONDS`, counted from the first tick that saw it (`executor_state.pipeline_unavailable_since`, cleared when a tick finds the pipeline again); the recovery task re-enqueues it in that time. After the grace the live attempts are canceled through their executor and recorded `failed` with `pipeline_unavailable` (their outputs cannot be checked without the slot definition, so they are discarded), and the run fails with the same code. The decision is recorded on each attempt (`executor_state.abandon`, code `pipeline_unavailable`) before its job is canceled, so a worker that has the pipeline again and reaches the attempt while the job is still stopping records it `failed` with `pipeline_unavailable` too (never `canceled`, never retried), and the run fails with that code. The workers that saw the pipeline missing are listed in `executor_state.pipeline_unavailable_seen_by` and in the log. **Risk:** the grace is measured in time, not in independent observations, so one misconfigured worker that keeps receiving the run for the whole grace can end a run that healthy workers could have finished (a healthy worker that takes the run in between resets the count). Requiring several distinct workers was not chosen because single-worker deployments would then never end such a run; keep `PIPELINES_DIR` identical on all workers, deploy pipeline changes before or together with the worker images, and raise the grace if rolling deployments are slow.
 - A step name and version may be allowed in one slot only: the case store keys derivatives by step (`derivatives/<step>-<version>/`), so two slots running the same step version would overwrite each other's files. `load_pipeline` refuses such a pipeline (and `create_run` refuses it with `step_shared_by_slots` if a definition was built without the loader). Several implementations of one step inside one slot (configured variants) are allowed.
-- The lease is claimed only on active (`queued`, `running`) non-legacy runs; legacy and final runs are never stamped with an orchestrator task id.
+- The lease is claimed only on active (`queued`, `running`) non-legacy runs; legacy (left-over test data) and final runs are never stamped with an orchestrator task id.
 - Cancellation: the API sets `pipeline_runs.cancel_requested_at`; the orchestrator cancels queued attempts, calls `executor.cancel` on running ones (and records `step_runs.cancel_requested_at`; a failing `executor.cancel` is retried on later ticks until it is accepted once, `executor_state.cancel_sent`), waits until the executor reports them finished, then sets the run `canceled`. The Celery task is not revoked with a signal.
 - Resume (API, `failed`/`canceled` -> `queued`): succeeded slots are kept; every slot whose latest attempt failed or was canceled gets a `user_resume` attempt; seed, choices, parameters and bundles stay those of the run.
 - Notifications: `run_succeeded` to the case owner; `run_failed` to the owner and active admins; none for cancellation.
@@ -222,28 +139,9 @@ Files of a run (case store of F0-17): `<case>/runs/<run>/derivatives/<step>-<ver
 
 The docker executor's allow-list is the set of images pinned in the loaded pipelines.
 
-### Worker images
+### Worker image
 
-| Image | Contents | Use |
-|---|---|---|
-| `worker/Dockerfile` | Slim Python image: platform code only, no processor | Pipeline runs with steps in their own containers (docker executor) or on the HPC. Cannot process legacy studies. |
-| `backend/Dockerfile` | Platform code plus the dummy development processor | Default development worker (legacy dummy backend and pipelines). |
-| `worker/Dockerfile.compneuro` | `compneuro-anatproc` base image; platform dependencies in `/opt/platform-venv` | Legacy anatproc path (unchanged), plus pipeline runs. |
-
-Select with `WORKER_DOCKERFILE`.
-
-### Legacy runs
-
-Since migration 0012 (legacy cut-over, data-model.md 10.1 stage 2) the legacy upload -> process -> PDF path keeps its behaviour but stores everything in the case model; `studies` and `processing_jobs` are frozen and nothing writes them.
-
-- `POST /api/studies/upload` creates a case (profile `legacy`, hidden from `/api/v1` like the back-filled studies), its `legacy_upload` input file, a `legacy` run (run id = case id) with one `legacy` slot, and a queued first attempt; it enqueues `process_study(case id, attempt id)` and stores the Celery task id on the attempt (`orchestrator_task_id`). When the task starts the attempt it writes its own task id there, so that a cancel revokes the task that actually runs.
-- `process_study` moves the run and the attempt from `queued` to `running` with a compare-and-set, runs the adapter in the worker process (dummy or compneuro-anatproc), renders PNGs, writes the technical PDF and ZIP and records them as `legacy` artefacts of the attempt (ids derived as in the back-fill, with size and SHA-256) plus a `legacy-technical` report; the upload's file name and the processor fields live in `cases.legacy_attributes` for this release.
-- Cancellation is unchanged: the cancel alias sets `cancel_requested_at` on the run and on the running attempt and revokes the Celery task with `SIGTERM`; the worker's signal handler raises `ProcessorCanceled` and the attempt ends `canceled` only when the flag is set (otherwise `failed`). A queued run is canceled at once and its task revoked.
-- Retry is a resume of the same run: a new attempt of the `legacy` slot with trigger `user_resume`.
-
-- Recovery (`worker/legacy_recovery.py`): a queued attempt whose message was lost (for example queued before a deploy) is re-enqueued once, and a running attempt whose worker died is failed with `legacy_worker_lost`. It runs once after every legacy worker start, every 10 minutes where celery beat runs, and on demand with `python -m app.cli.legacy_recover [--execute]`.
-
-Legacy runs are never driven by the orchestrator engine and the v1 run actions refuse them. The legacy endpoints serve only legacy-profile cases; cases created through `/api/v1` answer 404 there (data-model.md section 11, item 27).
+`worker/Dockerfile` is the only worker image: a slim Python image with the platform code and no processor. It is used by the `worker`, `pipeline-worker` and `beat` services. Steps run in their own containers (docker executor) or on the HPC. The legacy images (`worker/Dockerfile.compneuro` and the dummy processor in `backend/Dockerfile`) and the `WORKER_DOCKERFILE` switch are removed.
 
 ### The `stroke-lnm` pipeline (v0)
 
@@ -309,64 +207,15 @@ Files:
 
 The `e2e-stroke-lnm` workflow (`.github/workflows/e2e-stroke-lnm.yml`) fetches the authors' repositories at the pinned commits, builds every step from this repository, pushes the images to a throwaway `registry:2` to obtain digests, materialises the pipeline with them, extracts each `step.yaml` from its image into `STEP_MANIFESTS_DIR`, registers the bundles (`toy-normative-connectome` for the stub, `toy-tract-atlas`, the synthetic `normative-fc` bundle written by the flnm-fast step's own reference generator, and the synthetic concept maps generated by the cognet-stroke step's reference generator) through `orchestrator/bundles.py`, and drives runs with the merged orchestrator and the docker executor through the socket proxy on the MNI-mask fixture and, for CT mode, on the reference case above. It checks that a default run, a run with a non-default implementation in one slot (`report` -> `research-report-es`) and a run with the real functional disconnection step requested in its slot (`flnm-fast-synthetic`: the same step pinned to the synthetic normative bundle) succeed, that the tract table equals the reference computed from the fixture atlas, that the z-map of the real step equals the reference computed independently on the synthetic normative bundle, that a CT-mode run through the real normalisation step succeeds (registered lesion Dice against the known ground truth at least 0.40, `ct_mni` and QC figure written, the tract table computed from the registered lesion equals the reference on the fixture atlas, the case age band reaches the step), that CT mode is refused when a deployment leaves normalisation unmounted, that a run whose tract-disconnection slot has no enabled implementation succeeds with a QC-only report (tract section absent, slot `unavailable`), and that the run provenance record (`build_run_provenance`, validated with `contracts/validate.py`) lists every slot, the image digest of every step and every bundle with its content digest. For presets it runs `ct-normalisation` on the CT reference case to a finished run (the plan record names the preset, version and file SHA-256; intake and normalisation succeed; the other four slots are `not_requested` and have no attempts; the registered lesion meets the same Dice floor), checks that this preset is refused when normalisation is unmounted, and runs `mni-mask-analysis`, `full` (both input sets) and `lesion-qc-report` (both input sets) to finished runs: the record is validated, the report step reads it as contract 1.2, and `report.json` states the preset and its version, with all sections available for `mni-mask-analysis` and `full`, and the three analysis sections `not_requested` for `lesion-qc-report`.
 
-## BIDS Per Study
-
-```text
-data/studies/{study_id}/
-  input/original/{original_file}.nii.gz
-  bids_project/data/sub-XXXX/anat/sub-XXXX_T1w.nii.gz
-  bids_project/data/participants.tsv
-  bids_project/data/dataset_description.json
-  runtime_project/data -> ../bids_project/data
-  runtime_project/Preproc -> ../output/Preproc
-  output/Preproc/BET
-  output/Preproc/ProbTissue
-  output/rendered_png
-  output/reports/technical_report.pdf
-  output/outputs.zip
-  logs/processor.log
-  logs/rendering.log
-```
-
-`compneuro-anatproc` uses hardcoded paths under `/project`. The platform creates an isolated `runtime_project` per study and the compneuro worker points `/project` to that folder through a managed symlink. This avoids Docker-in-Docker and avoids modifying the external scripts.
-
-## Compneuro Flow
-
-```mermaid
-flowchart TD
-  Upload[.nii.gz upload] --> Validate[Validate extension and sub-XXXX]
-  Validate --> BIDS[Prepare BIDS]
-  BIDS --> Queue[Enqueue in Celery]
-  Queue --> Worker[Compneuro worker]
-  Worker --> Mount[Prepare /project]
-  Mount --> Launcher[src/apreproc_launcher.sh]
-  Launcher --> BET[Preproc/BET]
-  Launcher --> Prob[Preproc/ProbTissue]
-  BET --> Render[PNG with FSL slicer]
-  Prob --> Render
-  Render --> Report[Technical PDF]
-  BET --> Zip[outputs.zip]
-  Prob --> Zip
-```
-
-`src/apreproc_launcher.sh` is the external script used today. In the compneuro worker image it is located at `/app/src/apreproc_launcher.sh`, copied during the build from the `compneuro-anatproc` repository. It is not part of the platform's own code.
-
-## Technical Post-Processing
-
-After a successful `compneuro` run, the worker looks for `.nii` and `.nii.gz` files inside `output/Preproc`, with a limit configurable through `NIFTI_RENDER_MAX_FILES`. Each file is rendered with FSL `slicer` using the conceptual pattern `slicer input.nii.gz -a output.png` and saved in `output/rendered_png/`.
-
-The PDF is saved by default in `output/reports/technical_report.pdf` and includes the study metadata, BIDS subject, processing flow used, list of results, the name of each NIfTI and the rendered PNG image. If there is no NIfTI or a conversion fails, the PDF is still generated with technical warnings. These warnings are not internal traces and may be shown in the GUI.
-
-The document is a technical report of generated artefacts. It does not interpret images and is not a validated medical report. By default, each study is marked `technical_only`; administration can change the mark to `reviewed` or `validated` only as internal review traceability.
-
 ## Closing Notifications
 
-When the worker confirms `completed` or `failed`, it first stores the final state of the study/job and then creates notifications. This order prevents an SMTP error from affecting the main result of the processing run.
+When a run ends, the orchestrator first stores the final state of the run and then creates notifications. This order prevents an SMTP error from affecting the result of the run.
 
 Current rules:
 
-- `completed`: internal notification to the owner and an email if their preference allows it.
-- `failed`: internal notification to the owner and to active admins; email if their preferences allow it.
-- Emails do not attach PDF, ZIP, logs or heavy data; only text and a link to the platform configured with `APP_PUBLIC_BASE_URL`.
+- `run_succeeded`: internal notification to the case owner and an email if their preference allows it.
+- `run_failed`: internal notification to the owner and to active admins; email if their preferences allow it.
+- No notification for cancellation.
+- Emails do not attach reports, results, logs or heavy data; only text and a link to the platform configured with `APP_PUBLIC_BASE_URL`.
 - In Docker Compose, the default SMTP server is Mailpit (`mailpit:1025`) with a `noreply@<sender-domain>` sender; the local inbox is at `http://localhost:8025`.
-- If SMTP fails, `email_status=failed` and `email_error` are recorded on the notification, but the study keeps its real state.
+- If SMTP fails, `email_status=failed` and `email_error` are recorded on the notification, but the run keeps its real state.

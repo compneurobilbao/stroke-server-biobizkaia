@@ -30,11 +30,14 @@ pytestmark = [
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "backend"
 EXPECTED_TABLES = {
     "users",
-    "studies",
-    "processing_jobs",
     "notifications",
     "audit_events",
+    "cases",
+    "pipeline_runs",
+    "share_links",
 }
+# Dropped by 0014 (card LEGACY-01).
+LEGACY_ONLY_TABLES = {"studies", "processing_jobs"}
 
 
 def alembic_run(*args: str, **env_extra: str) -> subprocess.CompletedProcess:
@@ -72,12 +75,14 @@ def user_tables(engine) -> set[str]:
 def test_upgrade_downgrade_upgrade(pg_engine):
     alembic("upgrade", "head")
     assert EXPECTED_TABLES <= user_tables(pg_engine)
+    assert not LEGACY_ONLY_TABLES & user_tables(pg_engine)
 
     alembic("downgrade", "base")
     assert user_tables(pg_engine) == set()
 
     alembic("upgrade", "head")
     assert EXPECTED_TABLES <= user_tables(pg_engine)
+    assert not LEGACY_ONLY_TABLES & user_tables(pg_engine)
 
 
 def test_single_head(pg_engine):
@@ -1585,34 +1590,6 @@ def test_0012_downgrade_writes_back_post_cutover_activity(pg_engine, seeded):
     ]
 
 
-def test_0012_dry_run_cli(pg_engine, seeded):
-    upgrade_0011(seeded)
-    env = {
-        **os.environ,
-        "DATABASE_URL": os.environ["TEST_POSTGRES_URL"],
-        "STORAGE_ROOT": str(seeded),
-    }
-    command = [sys.executable, "-m", "app.cli.legacy_reconcile"]
-    ok = subprocess.run(command, cwd=BACKEND_DIR, env=env, capture_output=True, text=True)
-    assert ok.returncode == 0, ok.stderr
-    report = json.loads(ok.stdout)
-    assert report["studies"] == 8 and report["dry_run"] is True
-    assert report["database_revision"] == REV_AFTER
-    assert report["attempt_sets"] == {"rewrite": 0, "unchanged": 8}
-    assert version(pg_engine) == REV_AFTER
-
-    with pg_engine.begin() as conn:
-        conn.execute(
-            text("UPDATE studies SET pdf_path = '/elsewhere/report.pdf' WHERE id = :i"),
-            {"i": sid(5)},
-        )
-    refused = subprocess.run(
-        command, cwd=BACKEND_DIR, env=env, capture_output=True, text=True
-    )
-    assert refused.returncode == 1
-    assert str(sid(5)) in refused.stderr and "outside the storage root" in refused.stderr
-
-
 def test_0012_fills_sizes_of_backfilled_legacy_artefacts(pg_engine, seeded):
     """Back-filled legacy artefacts get the size of their file so that the quota
     (inputs plus derivatives) counts them; a missing file leaves the size NULL. The
@@ -1659,8 +1636,10 @@ def test_0012_fills_sizes_of_backfilled_legacy_artefacts(pg_engine, seeded):
 # ---------------------------------------------------------------------------------------
 
 REV_PLANS = "0013_run_plans"
-# 0014 is reserved (removal of the legacy tables); 0015 follows 0013.
+# 0014 was reserved for the removal of the legacy tables and shipped after 0015:
+# ... 0013 -> 0015 -> 0014 (head).
 REV_LOGIN_INDEX = "0015_audit_events_login_index"
+REV_HEAD = "0014_drop_legacy"
 PRESET_SHA = "c" * 64
 RUN_IMAGE = "registry.example.org/team/step@sha256:" + "b" * 64
 PIPELINE_CASE = uuid.UUID("cccccccc-0000-4000-8000-000000000001")
@@ -2137,7 +2116,7 @@ def test_0013_on_an_empty_database(pg_engine):
     assert "origin" not in _table_columns(pg_engine, "input_files")
     assert "ck_run_slots_plan_role" not in _check_names(pg_engine, "run_slots")
     alembic("upgrade", "head")
-    assert version(pg_engine) == REV_LOGIN_INDEX
+    assert version(pg_engine) == REV_HEAD
     assert "plan_mode" in _table_columns(pg_engine, "pipeline_runs")
     assert "ck_run_slots_plan_role_reason" in _check_names(pg_engine, "run_slots")
 
@@ -2153,7 +2132,7 @@ def _index_names(engine, table: str) -> set[str]:
 
 def test_0015_adds_and_drops_the_login_throttle_index(pg_engine):
     alembic("upgrade", "head")
-    assert version(pg_engine) == REV_LOGIN_INDEX
+    assert version(pg_engine) == REV_HEAD
     assert "ix_audit_events_event_type_timestamp" in _index_names(pg_engine, "audit_events")
     alembic("downgrade", REV_PLANS)
     assert version(pg_engine) == REV_PLANS
@@ -2161,4 +2140,322 @@ def test_0015_adds_and_drops_the_login_throttle_index(pg_engine):
         pg_engine, "audit_events"
     )
     alembic("upgrade", "head")
+    assert version(pg_engine) == REV_HEAD
+
+
+# ---------------------------------------------------------------------------------------
+# Migration 0014 (card LEGACY-01): drop the legacy tables and columns (stage 3 of
+# docs/data-model.md 10.1); the purge of legacy cases is an operator command, tested here
+# on a database migrated 0010 -> 0011 -> 0012 -> 0013 -> 0015 -> 0014 with back-filled
+# legacy studies.
+# ---------------------------------------------------------------------------------------
+
+LEGACY_COLUMNS = {
+    "cases": "legacy_study_id",
+    "step_runs": "legacy_job_id",
+    "pipeline_runs": "legacy_clinical_review_status",
+    "audit_events": "study_id",
+    "notifications": "study_id",
+    "share_links": "study_id",
+}
+LEGACY_CASES = [sid(n) for n in range(1, 9)]
+
+
+def _types(engine) -> set[str]:
+    with engine.connect() as conn:
+        return set(conn.execute(text("SELECT typname FROM pg_type")).scalars())
+
+
+def _purge(root: Path, *args: str) -> dict:
+    env = {
+        **os.environ,
+        "DATABASE_URL": os.environ["TEST_POSTGRES_URL"],
+        "STORAGE_ROOT": str(root),
+    }
+    result = subprocess.run(
+        [sys.executable, "-m", "app.cli.purge_legacy_cases", *args],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def _count(engine, sql: str, **params) -> int:
+    return one(engine, sql, **params)["n"]
+
+
+def test_0014_drops_the_legacy_schema_and_keeps_the_markers(pg_engine, at_0012):
+    alembic("upgrade", REV_PLANS)
+    alembic("upgrade", REV_LOGIN_INDEX)
+    upload_details = {"filename": "subject_x.nii.gz", "bids_subject_id": "sub-x", "n": 1}
+    other_details = {"filename": "kept.nii.gz"}
+    with pg_engine.begin() as conn:
+        for event_type, details in (
+            ("study_uploaded", upload_details),
+            ("case_input_uploaded", other_details),
+        ):
+            conn.execute(
+                text(
+                    "INSERT INTO audit_events (id, event_type, timestamp, actor, details)"
+                    " VALUES (:i, :e, :t, 'a@example.org', :d)"
+                ),
+                {
+                    "i": uuid.uuid4(),
+                    "e": event_type,
+                    "t": datetime(2026, 1, 1),
+                    "d": json.dumps(details),
+                },
+            )
+        # notifications named the study by its upload file name
+        for key, case_id in (("legacy", sid(5)), ("v1", PIPELINE_CASE)):
+            conn.execute(
+                text(
+                    "INSERT INTO notifications (id, recipient_user_id, case_id,"
+                    " event_type, title, message, created_at, email_status)"
+                    " VALUES (:i, :u, :c, 'processing_failed', 'Processing failed',"
+                    " :m, :t, 'disabled')"
+                ),
+                {
+                    "i": uuid.uuid5(LEGACY_NS, f"test/notification/{key}"),
+                    "u": OWNER_A,
+                    "c": case_id,
+                    "m": f"Study {key}_subject.nii.gz finished with an error.",
+                    "t": datetime(2026, 1, 1),
+                },
+            )
+    alembic("upgrade", REV_HEAD, STORAGE_ROOT=str(at_0012))
+    assert version(pg_engine) == REV_HEAD
+
+    assert not LEGACY_ONLY_TABLES & user_tables(pg_engine)
+    assert "studystatus" not in _types(pg_engine)
+    for table, column in LEGACY_COLUMNS.items():
+        assert column not in _table_columns(pg_engine, table), table
+    assert "ix_audit_events_study_id" not in _index_names(pg_engine, "audit_events")
+    assert "ck_pipeline_runs_legacy_clinical_review_status" not in _check_names(
+        pg_engine, "pipeline_runs"
+    )
+    # Rows are untouched: the back-filled cases keep both markers of the purge command.
+    assert _count(pg_engine, "SELECT count(*) AS n FROM cases") == 10
+    legacy = rows(
+        pg_engine,
+        "SELECT c.id, c.deployment_profile, c.legacy_attributes, r.pipeline_id"
+        " FROM cases c JOIN pipeline_runs r ON r.case_id = c.id"
+        " WHERE c.id = ANY(:ids) ORDER BY c.id",
+        ids=LEGACY_CASES,
+    )
+    assert [r["id"] for r in legacy] == LEGACY_CASES
+    assert {r["deployment_profile"] for r in legacy} == {"legacy"}
+    assert {r["pipeline_id"] for r in legacy} == {"legacy"}
+    # stage 3: the two alias-only keys are removed, the rest of the attributes stays
+    for r in legacy:
+        assert "original_filename" not in r["legacy_attributes"]
+        assert "bids_subject_id" not in r["legacy_attributes"]
+    c4 = next(r for r in legacy if r["id"] == sid(4))
+    assert c4["legacy_attributes"]["processor_backend"] == "compneuro"
+    # the share link and the events of study 4 are still linked to its case
+    assert _count(
+        pg_engine, "SELECT count(*) AS n FROM share_links WHERE case_id = :i", i=sid(4)
+    ) == 1
+    assert _count(
+        pg_engine, "SELECT count(*) AS n FROM audit_events WHERE case_id = :i", i=sid(4)
+    ) == 2
+    # owner decision 6: upload file names are redacted, other events are untouched
+    details = {
+        r["event_type"]: json.loads(r["details"])
+        for r in rows(
+            pg_engine,
+            "SELECT event_type, details FROM audit_events WHERE details IS NOT NULL"
+            " AND event_type IN ('study_uploaded', 'case_input_uploaded')",
+        )
+    }
+    assert details["study_uploaded"] == {
+        "filename": "[redacted]",
+        "bids_subject_id": "[redacted]",
+        "n": 1,
+    }
+    assert details["case_input_uploaded"] == other_details
+    # ... and so are the texts of the notifications of legacy studies
+    messages = {
+        r["id"]: r["message"]
+        for r in rows(pg_engine, "SELECT id, message FROM notifications")
+    }
+    assert messages[jid(901, 1)] == "A legacy study finished successfully."
+    assert messages[jid(901, 2)] == "m"  # not linked to a study
+    assert (
+        messages[uuid.uuid5(LEGACY_NS, "test/notification/legacy")]
+        == "A legacy study finished with an error."
+    )
+    assert (
+        messages[uuid.uuid5(LEGACY_NS, "test/notification/v1")]
+        == "Study v1_subject.nii.gz finished with an error."
+    )
+    assert not any("legacy_subject" in m for m in messages.values())
+
+
+def test_0014_downgrade_recreates_the_empty_structure(pg_engine, at_0012):
+    alembic("upgrade", "head", STORAGE_ROOT=str(at_0012))
+    alembic("downgrade", REV_LOGIN_INDEX)
     assert version(pg_engine) == REV_LOGIN_INDEX
+
+    assert LEGACY_ONLY_TABLES <= user_tables(pg_engine)
+    assert "studystatus" in _types(pg_engine)
+    for table in LEGACY_ONLY_TABLES:
+        assert _count(pg_engine, f"SELECT count(*) AS n FROM {table}") == 0
+    for table, column in LEGACY_COLUMNS.items():
+        assert column in _table_columns(pg_engine, table), table
+        assert (
+            _count(
+                pg_engine,
+                f"SELECT count(*) AS n FROM {table} WHERE {column} IS NOT NULL",
+            )
+            == 0
+        ), table
+    # the names the earlier downgrades drop exist again
+    assert {"ix_studies_owner_user_id"} <= _index_names(pg_engine, "studies")
+    assert {
+        "ix_processing_jobs_study_id",
+        "ix_processing_jobs_celery_task_id",
+    } <= _index_names(pg_engine, "processing_jobs")
+    for table in ("audit_events", "notifications", "share_links"):
+        assert f"ix_{table}_study_id" in _index_names(pg_engine, table)
+    assert "ck_pipeline_runs_legacy_clinical_review_status" in _check_names(
+        pg_engine, "pipeline_runs"
+    )
+    uniques = {
+        u["name"]
+        for table in ("cases", "step_runs")
+        for u in inspect(pg_engine).get_unique_constraints(table)
+    }
+    assert {"uq_cases_legacy_study_id", "uq_step_runs_legacy_job_id"} <= uniques
+    foreign = {
+        f["name"]
+        for table in ("cases", "step_runs", "studies")
+        for f in inspect(pg_engine).get_foreign_keys(table)
+    }
+    assert {
+        "fk_cases_legacy_study_id_studies",
+        "fk_step_runs_legacy_job_id_processing_jobs",
+        "fk_studies_owner_user_id_users",
+    } <= foreign
+    # the cases themselves are still there; data is not restored (use the backup)
+    assert _count(pg_engine, "SELECT count(*) AS n FROM cases") == 10
+
+    alembic("upgrade", "head", STORAGE_ROOT=str(at_0012))
+    assert version(pg_engine) == REV_HEAD
+    assert not LEGACY_ONLY_TABLES & user_tables(pg_engine)
+
+
+def test_purge_legacy_cases_after_0014(pg_engine, at_0012):
+    root = at_0012
+    for n in (1, 4):
+        path = root / str(sid(n)) / "output" / "report.pdf"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"%PDF-1.4\n")
+    v1_dir = root / str(PIPELINE_CASE) / "rawdata"
+    v1_dir.mkdir(parents=True)
+    (v1_dir / "ct.nii.gz").write_bytes(b"synthetic")
+    alembic("upgrade", "head", STORAGE_ROOT=str(root))
+    events_before = _count(pg_engine, "SELECT count(*) AS n FROM audit_events")
+    v1_runs = _count(
+        pg_engine,
+        "SELECT count(*) AS n FROM pipeline_runs WHERE case_id = ANY(:ids)",
+        ids=[PIPELINE_CASE, SECOND_CASE],
+    )
+    v1_slots = _count(
+        pg_engine,
+        "SELECT count(*) AS n FROM run_slots s JOIN pipeline_runs r"
+        " ON r.id = s.pipeline_run_id WHERE r.case_id = ANY(:ids)",
+        ids=[PIPELINE_CASE, SECOND_CASE],
+    )
+
+    # dry run (the default): lists the eight back-filled studies, changes nothing
+    dry = _purge(root)
+    assert dry["dry_run"] is True
+    assert sorted(dry["case_ids"]) == sorted(str(i) for i in LEGACY_CASES)
+    counts = dry["counts"]
+    assert counts["cases"] == 8
+    assert counts["pipeline_runs"] == 8
+    assert counts["pipeline_runs_active"] == 3  # studies 1 and 2 (queued), 3 (running)
+    assert counts["cases_keep_forever"] == 1 and counts["cases_deleted_at"] == 1
+    assert counts["share_links"] == 1 and counts["notifications"] == 1
+    assert counts["audit_events_detached"] == 2
+    assert counts["case_directories"] == 2
+    assert _count(pg_engine, "SELECT count(*) AS n FROM cases") == 10
+
+    # --yes: rows and files of the legacy cases go, everything else stays
+    done = _purge(root, "--yes")
+    assert done["dry_run"] is False and done["counts"] == counts
+    assert done["case_directories_removed"] == 2
+    assert not (root / str(sid(1))).exists() and not (root / str(sid(4))).exists()
+    assert (v1_dir / "ct.nii.gz").exists()
+    for table in (
+        "input_files",
+        "pipeline_runs",
+        "artifacts",
+        "reports",
+        "share_links",
+        "notifications",
+    ):
+        assert (
+            _count(
+                pg_engine,
+                f"SELECT count(*) AS n FROM {table} WHERE case_id = ANY(:ids)",
+                ids=LEGACY_CASES,
+            )
+            == 0
+        ), table
+    assert _count(pg_engine, "SELECT count(*) AS n FROM step_runs") == (
+        _count(
+            pg_engine,
+            "SELECT count(*) AS n FROM step_runs s JOIN pipeline_runs r"
+            " ON r.id = s.pipeline_run_id WHERE r.case_id = ANY(:ids)",
+            ids=[PIPELINE_CASE, SECOND_CASE],
+        )
+    )
+    assert sorted(
+        r["id"] for r in rows(pg_engine, "SELECT id FROM cases")
+    ) == sorted([PIPELINE_CASE, SECOND_CASE])
+    assert (
+        _count(
+            pg_engine,
+            "SELECT count(*) AS n FROM pipeline_runs WHERE case_id = ANY(:ids)",
+            ids=[PIPELINE_CASE, SECOND_CASE],
+        )
+        == v1_runs
+    )
+    assert (
+        _count(
+            pg_engine,
+            "SELECT count(*) AS n FROM run_slots s JOIN pipeline_runs r"
+            " ON r.id = s.pipeline_run_id WHERE r.case_id = ANY(:ids)",
+            ids=[PIPELINE_CASE, SECOND_CASE],
+        )
+        == v1_slots
+    )
+    # the audit trail is kept (detached) and the purge is recorded
+    assert _count(pg_engine, "SELECT count(*) AS n FROM audit_events") == events_before + 1
+    purge = one(
+        pg_engine,
+        "SELECT actor, details FROM audit_events WHERE event_type = 'legacy_cases_purged'",
+    )
+    assert purge["actor"] == "system/purge-legacy-cases"
+    assert sorted(json.loads(purge["details"])["case_ids"]) == sorted(
+        str(i) for i in LEGACY_CASES
+    )
+    assert (
+        _count(
+            pg_engine,
+            "SELECT count(*) AS n FROM audit_events WHERE id = ANY(:ids)"
+            " AND case_id IS NULL",
+            ids=[jid(900, 1), jid(900, 2)],
+        )
+        == 2
+    )
+
+    # idempotent
+    again = _purge(root, "--yes")
+    assert again["case_ids"] == [] and set(again["counts"].values()) == {0}
+    assert _count(pg_engine, "SELECT count(*) AS n FROM audit_events") == events_before + 1

@@ -61,7 +61,7 @@ def _get(db: Session, run_id: uuid.UUID) -> PipelineRun:
         raise ActionRefused("run_not_found", "Run not found.")
     if run.pipeline_id == LEGACY_PIPELINE_ID:
         raise ActionRefused(
-            "legacy_run", "Legacy runs are managed through the legacy study endpoints."
+            "legacy_run", "Runs of the removed legacy studies flow cannot be changed."
         )
     return run
 

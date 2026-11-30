@@ -42,25 +42,9 @@ def client(tmp_path, monkeypatch):
     yield from _make_client(tmp_path, monkeypatch)
 
 
-@pytest.fixture()
-def compneuro_client(tmp_path, monkeypatch):
-    yield from _make_client(
-        tmp_path,
-        monkeypatch,
-        PROCESSOR_BACKEND="compneuro",
-        ALLOWED_EXTENSIONS=".nii.gz",
-    )
-
-
-def _make_client(tmp_path, monkeypatch, **extra_env):
+def _make_client(tmp_path, monkeypatch):
     storage_path = tmp_path / "studies"
     monkeypatch.setenv("STORAGE_ROOT", str(storage_path))
-    monkeypatch.setenv("PROCESSOR_BACKEND", "dummy")
-    monkeypatch.setenv(
-        "ALLOWED_EXTENSIONS", ".nii,.nii.gz,.dcm,.zip,.tar,.tar.gz,.gz,.json,.txt"
-    )
-    for key, value in extra_env.items():
-        monkeypatch.setenv(key, value)
     get_settings.cache_clear()
 
     engine = pgdb.new_engine(
@@ -78,14 +62,6 @@ def _make_client(tmp_path, monkeypatch, **extra_env):
 
     app.dependency_overrides[get_db] = override_get_db
 
-    class DummyTask:
-        @staticmethod
-        def delay(*args, **kwargs):
-            return None
-
-    import app.api.studies as routes
-
-    routes.process_study = DummyTask
     with TestClient(app) as test_client:
         test_client.app.state.testing_session_local = TestingSessionLocal
         yield test_client

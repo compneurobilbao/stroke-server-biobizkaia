@@ -1,15 +1,15 @@
-"""Security hardening (card SEC-01): signing key, login throttle, upload cap, wiring."""
+"""Security hardening (card SEC-01): signing key, login throttle, wiring.
+
+The upload cap of /api/v1 is tested in tests/test_api_v1.py."""
 
 from __future__ import annotations
 
-import io
 import json
 import os
 import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
 
 import pytest
 import yaml
@@ -20,7 +20,6 @@ from app.models.audit_event import AuditEvent
 from app.models.user import User
 from app.services import auth as auth_service
 from app.services.audit import record_event
-from app.services.storage import LocalStudyStorage, UploadTooLargeError
 from tests.test_api import auth_headers, create_test_user
 
 STRONG_KEY = "s" * 64
@@ -246,64 +245,6 @@ def test_check_login_password_paths():
     assert auth_service.check_login_password("pw", inactive) is False
     assert auth_service.check_login_password("pw", no_password) is False
     assert auth_service.check_login_password("pw", None) is False
-
-
-# ---------------------------------------------------------------- legacy upload cap
-
-
-class _CountingStream(io.RawIOBase):
-    """Endless stream of 1 MiB chunks that records how many were read."""
-
-    def __init__(self) -> None:
-        self.reads = 0
-
-    def read(self, size=-1):
-        self.reads += 1
-        return b"\0" * (size if size and size > 0 else 1024 * 1024)
-
-
-class _Upload:
-    def __init__(self, stream) -> None:
-        self.file = stream
-
-
-def test_save_upload_stops_at_the_limit_and_removes_the_partial_file(tmp_path):
-    storage = LocalStudyStorage(tmp_path)
-    study_id = uuid4()
-    stream = _CountingStream()
-
-    with pytest.raises(UploadTooLargeError):
-        storage.save_upload(study_id, _Upload(stream), "big.nii", max_bytes=3 * 1024 * 1024)
-
-    assert stream.reads == 4  # aborted on the first chunk over the limit
-    assert not (storage.input_original_dir(study_id) / "big.nii").exists()
-
-
-def test_save_upload_without_limit_keeps_the_file(tmp_path):
-    storage = LocalStudyStorage(tmp_path)
-    study_id = uuid4()
-    path, size, _ = storage.save_upload(study_id, _Upload(io.BytesIO(b"abc")), "a.nii")
-    assert size == 3 and path.read_bytes() == b"abc"
-
-
-def test_legacy_upload_over_the_limit_returns_413_and_leaves_nothing(
-    client, monkeypatch
-):
-    headers, _ = auth_headers(client, "alice@example.org", "right-pass")
-    monkeypatch.setenv("MAX_UPLOAD_SIZE_MB", "1")
-    get_settings.cache_clear()
-
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("big.nii", b"\0" * (1024 * 1024 + 1), "application/octet-stream")},
-        headers=headers,
-    )
-
-    assert response.status_code == 413
-    assert response.json()["code"] == "upload_too_large"
-    root = get_settings().storage_root
-    assert not root.exists() or not any(root.iterdir())
-    assert client.get("/api/studies", headers=headers).json() == []
 
 
 # ---------------------------------------------------------------- deployment wiring

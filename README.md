@@ -2,31 +2,31 @@
 
 > "stroke-server" is the working name of this project; it is a placeholder and may change.
 
-This repository contains a web platform for processing magnetic resonance imaging studies and producing automatic technical reports. It started as a master's thesis prototype ("Design and implementation of an MRI processing service for the automatic generation of clinical reports in neurorehabilitation") and is now the base for the platform described in `docs/plan/IMPLEMENTATION_PLAN.md`.
+This repository contains a web platform for running neuroimaging analysis pipelines on stroke cases and producing research reports. It started as a master's thesis prototype ("Design and implementation of an MRI processing service for the automatic generation of clinical reports in neurorehabilitation") and is now the base for the platform described in `docs/plan/IMPLEMENTATION_PLAN.md`.
 
-The platform lets users upload anonymised studies from a web GUI, records the upload, prepares a per-study BIDS structure, launches asynchronous processing through an external processor treated as an isolated component, stores states, sends internal/email notifications and offers a technical PDF and, when applicable, a ZIP of results for download.
+The platform lets researchers create pseudonymous cases from a web GUI, upload their inputs (today a lesion mask in MNI space, or a CT with its native lesion mask), and start pipeline runs. Runs are executed asynchronously by a pipeline orchestrator: every processing tool is an isolated step under a versioned contract, run in its own container (or on an HPC) through an executor. The platform stores states and provenance, sends internal/email notifications and offers the results and a research report (PDF) for download.
 
-The PDF generated in this version is a **technical report of processing artefacts**. It does not interpret images, contains no medical conclusions and is not a validated clinical report.
+The results are for **research use only**. They are not a validated clinical report and must not be used for clinical decisions.
 
 ## Architecture Summary
 
 ```mermaid
 flowchart LR
-  GUI[React GUI] --> API[FastAPI]
+  GUI[React GUI] --> API[FastAPI /api/v1]
   API --> DB[(PostgreSQL)]
-  API --> FS[(Filesystem data/studies)]
+  API --> FS[(Filesystem data/)]
   API --> Redis[(Redis)]
-  Redis --> Worker[Celery worker]
-  Worker --> Adapter[processor_adapter]
-  Adapter --> CLI[External processor]
-  CLI --> Outputs[Processor results]
-  Worker --> Render[PNG via FSL slicer]
-  Render --> Artifacts[Technical PDF / ZIP]
-  Worker --> Notify[Internal notifications / SMTP]
+  Redis --> PW[pipeline-worker: orchestrator]
+  PW --> Exec[executor: docker / HPC]
+  Exec --> Steps[Step containers]
+  Steps --> Outputs[Artefacts and report]
+  PW --> Notify[Internal notifications / SMTP]
   API --> Download[Result download]
   Proxy[Nginx] --> GUI
   Proxy --> API
 ```
+
+The single-processor flow of the original prototype (`processor_adapter`, `compneuro-anatproc` or a dummy processor, Studies page, technical PDF) was only used for tests and was removed in LEGACY-01 (docs/data-model.md section 10). Architecture details: `docs/architecture.md` and `docs/processing-pipeline.md`.
 
 ## Requirements
 
@@ -50,7 +50,7 @@ Researchers using the web platform: see the user guide in [English](docs/user-gu
 ## Main Commands
 
 ```bash
-make up       # start services; WORKER_REPLICAS=N scales workers
+make up       # start services (COMPOSE_PROFILES=pipelines adds the pipeline services)
 make down     # stop services
 make logs     # follow logs
 make frontend-rebuild # rebuild/recreate only the Docker frontend
@@ -60,34 +60,28 @@ make lint     # ruff check
 make format   # ruff format
 make migrate  # apply migrations in the api container
 make create-admin EMAIL=admin@example.org # create/update the initial admin
-make backup   # create a local backup of PostgreSQL and data/studies
-make retention-dry-run DAYS=90  # list studies that are retention candidates without deleting
-make restore BACKUP_DIR=backups/<timestamp> CONFIRM_RESTORE=YES_I_UNDERSTAND # restore a local backup
+make backup   # back up PostgreSQL and the data tree (alias of make ops-backup)
+make retention-dry-run DAYS=90  # list cases that are retention candidates without deleting
+make restore BACKUP=backups/stroke-server-backup-<timestamp> # restore a backup (alias of make ops-restore)
+make purge-legacy-cases  # dry run; ARGS=--yes deletes the legacy test cases (docs/deployment.md)
 make seed     # create a local test file
 make smoke    # check the healthcheck through the proxy
-make clean    # delete local volumes and studies
+make clean    # delete local volumes and data
 ```
 
-To allow more simultaneous processing runs with `compneuro`, keep `MAX_CONCURRENT_PROCESSING_JOBS=1` and scale worker containers, for example `make up WORKER_REPLICAS=2`.
-You can also leave `WORKER_REPLICAS=2` in `.env`; `make up` picks it up automatically when it is not passed on the command line.
+Parallel pipeline runs per `pipeline-worker` are set with `ORCHESTRATOR_WORKER_CONCURRENCY` (docs/deployment.md).
 
-When the frontend is modified and the Docker/Nginx deployment is used, run `make frontend-rebuild` to regenerate the static bundle and recreate the container. `make down && make up` may reuse an old image; use `make clean` only if you want to delete local volumes and studies.
+When the frontend is modified and the Docker/Nginx deployment is used, run `make frontend-rebuild` to regenerate the static bundle and recreate the container. `make down && make up` may reuse an old image; use `make clean` only if you want to delete local volumes and data.
 
 ## Functional Flow
 
-1. The user logs in with a local account.
-2. The user uploads a file from the GUI.
-3. FastAPI validates permissions, storage quota and extension, sanitises the file name and stores the file in `data/studies/{study_id}/input`.
-4. A `Study` with an owner, a `ProcessingJob` and audit events are created.
-5. FastAPI enqueues a Celery task in Redis.
-6. The worker runs `processor_adapter`.
-7. The adapter runs the command for the configured backend.
-8. In `dummy` mode, `PROCESSOR_COMMAND` is used; in `compneuro` mode, `COMPNEURO_COMMAND` is used.
-9. The dummy processor generates a development PDF, or `compneuro-anatproc` generates `Preproc/BET` and `Preproc/ProbTissue`.
-10. The worker detects results, renders NIfTI to PNG with FSL `slicer`, generates a technical PDF and optionally a ZIP.
-11. The worker records internal notifications and, if SMTP is configured, sends emails without attachments on completion or failure.
-12. The GUI lets researchers view details/logs, cancel queued or running jobs, retry failed ones, delete permitted studies, check their quota and download the PDF/ZIP if they have permission.
-13. The study owner and administrators can mark results as `technical_only`, `reviewed` or `validated`; the admin panel also manages users, soft deletion and quotas, without running pipelines from the panel.
+1. The user logs in with a local account and lands on **Cases**.
+2. The user creates a case and uploads its inputs; FastAPI checks permissions, storage quota and the file format, and stores the file in the case store.
+3. The user chooses an analysis (a preset or a run plan) and starts a run; the API resolves the plan and enqueues the run on the `pipelines` queue.
+4. The `pipeline-worker` drives the run with the orchestrator: each step runs through an executor, its outputs are checked against the contract and recorded as artefacts with provenance.
+5. The worker records internal notifications and, if SMTP is configured, sends emails without attachments on success or failure.
+6. The GUI shows the run timeline and logs, lets the user cancel or resume a run, and download results and the report.
+7. The admin panel manages users, quotas, implementations and presets, and shows the operational dashboard.
 
 ## Notifications
 
@@ -106,46 +100,23 @@ SMTP_FROM_EMAIL=noreply@example.org
 SMTP_USE_TLS=false
 ```
 
-Each user can enable or disable emails for completed and failed studies from the GUI. Internal notifications are kept for diagnostics even if email is disabled or fails.
-
-## Processors
-
-The processing backend is selected with `PROCESSOR_BACKEND`.
-
-| Backend | Use | Command executed |
-| --- | --- | --- |
-| `dummy` | Development and quick tests without a real pipeline. | `PROCESSOR_COMMAND` |
-| `compneuro` | Real integration with `compneuro-anatproc` for T1w `.nii.gz`. | `COMPNEURO_COMMAND` |
-
-`PROCESSOR_COMMAND` is a template for the development processor. It allows changing the dummy script without touching FastAPI or Celery:
-
-```env
-PROCESSOR_COMMAND=python /app/external_processor/dummy_processor.py --input {input_dir} --output {output_dir} --study-id {study_id}
-```
-
-Available placeholders: `{input_dir}`, `{output_dir}`, `{study_id}`, `{logs_dir}`.
-
-For `compneuro`, the worker must be built with `WORKER_DOCKERFILE=worker/Dockerfile.compneuro` and `PROCESSOR_BACKEND=compneuro`. In this mode the relevant command is:
-
-```env
-COMPNEURO_COMMAND=bash /app/src/apreproc_launcher.sh
-```
-
-Docker-in-Docker is not used: Celery runs inside an image derived from `compneurobilbaolab/compneuro-anatproc:1.1`, runs `src/apreproc_launcher.sh` and then uses FSL `slicer` to create technical PNGs from the generated NIfTI files.
+Each user can enable or disable emails for succeeded and failed runs from the GUI. Internal notifications are kept for diagnostics even if email is disabled or fails.
 
 ## Layout
 
 ```text
 backend/              FastAPI API, models, migrations
 frontend/             React/Vite GUI
-worker/               Celery tasks
-processor_adapter/    decoupled CLI adapter
-external_processor/   development dummy processor
+worker/               Celery tasks and worker image
+orchestrator/         pipeline orchestrator and executors
+contracts/            step and pipeline contracts and validators
+pipelines/            pipeline definitions
+steps/                processing steps (one container each)
 infra/reverse-proxy/  Nginx
 docs/                 documentation and operations
 scripts/              operations and validation scripts
 tests/                basic tests
-data/studies/         local storage ignored by Git
+data/                 local storage ignored by Git
 ```
 
 Each top-level folder includes its own `README.md` explaining what it is for and how its code or content is organised.
@@ -157,9 +128,7 @@ Each top-level folder includes its own `README.md` explaining what it is for and
 - Initial data retention is handled via CLI/configuration, real deletion is disabled by default and there is no GUI screen for it in this version.
 - No multiple upload or batches.
 - No MinIO/S3 in this version.
-- The dummy processor has no clinical validity.
-- The initial `compneuro-anatproc` integration only runs `src/apreproc_launcher.sh`; `brainmeasures.sh` is a future improvement.
-- The PDF from the real integration is a technical processing summary with PNGs rendered from NIfTI results; it is not a clinical report.
+- The research report is not a clinical report.
 
 ## Roadmap
 

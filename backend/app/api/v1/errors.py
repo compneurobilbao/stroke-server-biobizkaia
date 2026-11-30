@@ -1,6 +1,6 @@
 """Errors of the v1 API: a body with ``detail`` and ``code`` (plus ``slot`` when a slot is meant).
 
-Codes of the legacy catalogue (``app.core.errors``) are reused where they exist
+Codes of the shared catalogue (``app.core.errors``) are reused where they exist
 (``not_authenticated``, ``permission_denied``, ``storage_quota_exceeded``,
 ``upload_too_large``); the others are listed in docs/api.md.
 """
@@ -24,7 +24,7 @@ class V1Error(ApiError):
         slot: str | None = None,
         reasons: Sequence[Mapping[str, str]] = (),
     ) -> None:
-        # ApiError.__init__ looks the code up in the legacy catalogue; bypass it.
+        # ApiError.__init__ looks the code up in the shared catalogue; bypass it.
         super(ApiError, self).__init__(status_code=status_code, detail=detail)
         self.code = code
         self.slot = slot

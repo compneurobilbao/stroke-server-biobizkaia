@@ -128,7 +128,7 @@ def test_case_validators_and_defaults(db, user):
     case = make_case(db, user, sex="female", age_band="75-79")
     assert case.subject_label == case.id.hex[:12]
     assert case.session_label == "acute"
-    assert case.keep_forever is False and case.legacy_study_id is None
+    assert case.keep_forever is False and case.legacy_attributes is None
     assert case.created_at is not None and case.updated_at is not None
     with pytest.raises(ValueError):
         Case(owner_user_id=user.id, deployment_profile="research-public", age_band="64")

@@ -6,7 +6,7 @@ The initial deployment is designed for a single server with Docker Compose.
 
 1. Clone or open the repository.
 2. Create the local configuration with `cp .env.example .env` and set a signing key: `sed -i "s/^AUTH_SECRET_KEY=.*/AUTH_SECRET_KEY=$(openssl rand -hex 32)/" .env` (the API refuses the placeholder key and keys shorter than 32 characters).
-3. Review passwords, paths and processor according to `docs/configuration.md`.
+3. Review passwords and paths according to `docs/configuration.md`.
 4. Start the services with `make up`.
 5. Create the first admin with `make create-admin EMAIL=admin@example.org`.
 6. Open the GUI at `http://localhost` or Swagger at `http://localhost/api/docs`.
@@ -25,32 +25,6 @@ flowchart TB
   API --> Data[(./data)]
   Worker --> Data
 ```
-
-## Compneuro Worker
-
-To run `compneuro-anatproc`, the worker is built with `worker/Dockerfile.compneuro`, derived from `compneurobilbaolab/compneuro-anatproc:1.1`. That container holds Celery, the platform code and the neuroimaging tools. Docker-in-Docker is not used.
-
-No separate `compneuro-anatproc` container is started. The `worker` service is the container that inherits that base image and runs `src/apreproc_launcher.sh` directly.
-
-If another script or a different image is used in the future, the pattern stays the same: the `worker` service must contain Celery, the platform code, the processor's dependencies and access to the `./data:/app/data` volume. The new command must be configured through environment variables and respect the expected result structure documented in `docs/processing-pipeline.md`.
-
-Minimum variables:
-
-```env
-PROCESSOR_BACKEND=compneuro
-PROCESSOR_NAME=compneuro-anatproc
-PROCESSOR_VERSION=1.1
-WORKER_DOCKERFILE=worker/Dockerfile.compneuro
-ALLOWED_EXTENSIONS=.nii.gz
-WORKER_REPLICAS=2
-MAX_CONCURRENT_PROCESSING_JOBS=1
-```
-
-`MAX_CONCURRENT_PROCESSING_JOBS` must stay at `1` for `compneuro`, because each worker container manages an internal `/project` path. To increase parallelism, scale worker containers with `WORKER_REPLICAS=2` in `.env`, `make up WORKER_REPLICAS=2` or `make rebuild WORKER_REPLICAS=2`. The expected simultaneous capacity is the number of active replicas.
-
-The `.env.compneuro.example` template is commented variable by variable. Use it as a deployment checklist: copy it to `.env`, review secrets, confirm compneuro paths/commands and then start with `make up`.
-
-`api` and `worker` must share `./data:/app/data`, because the API prepares BIDS and the worker writes `output/Preproc`, logs, the technical PDF and the ZIP.
 
 ## Docker step executor and socket proxy
 
@@ -104,7 +78,7 @@ The per-attempt directory (`work_dir`) must be on a path that exists on the Dock
 
 ## Pipeline runs (opt-in `pipelines` profile)
 
-Pipeline runs are executed by the orchestrator (`run_pipeline`, `recover_pipeline_runs`). They are deployed behind the Compose profile `pipelines`. Without it, `docker compose config`, `make up` and every running service are exactly the legacy stack: `api`, `worker` (default queue, `process_study`), `postgres`, `redis`, `mailpit`, `frontend`, `reverse-proxy`.
+Pipeline runs are executed by the orchestrator (`run_pipeline`, `recover_pipeline_runs`). They are deployed behind the Compose profile `pipelines`. Without it, `docker compose config`, `make up` and every running service are the default stack: `api`, `worker` (default queue), `postgres`, `redis`, `mailpit`, `frontend`, `reverse-proxy`. Without the profile no pipeline run can execute.
 
 Enable it by either of:
 
@@ -122,11 +96,11 @@ The profile adds three services:
 | `beat` | `worker/Dockerfile` | Celery beat; every 5 minutes it enqueues `recover_pipeline_runs`. **Run exactly one instance**; do not scale it. |
 | `docker-proxy` | pinned socket proxy | See above. Also part of the `docker-executor` profile. |
 
-Queue separation: `worker.celery_app` routes `run_pipeline` and `recover_pipeline_runs` to the queue `pipelines`; every other task, including `process_study`, stays on the default queue. The legacy `worker` is started without `-Q` and keeps consuming only the default queue, so long pipeline runs cannot block legacy uploads. Messages for `pipelines` enqueued while no `pipeline-worker` runs wait in Redis until one starts.
+Queue separation: `worker.celery_app` routes `run_pipeline` and `recover_pipeline_runs` to the queue `pipelines`; every other task stays on the default queue. The `worker` service (built from `worker/Dockerfile`, like the pipeline services) is started without `-Q` and consumes only the default queue, so long pipeline runs never block it. Since LEGACY-01 no task is routed there, so the service is idle; it is kept for now and is a candidate for removal. Messages for `pipelines` enqueued while no `pipeline-worker` runs wait in Redis until one starts.
 
 ```mermaid
 flowchart LR
-  API[api] -- "process_study (default queue)" --> Worker[worker, legacy]
+  API[api] -. "default queue" .-> Worker[worker]
   API -- "run_pipeline (pipelines queue)" --> PW[pipeline-worker]
   Beat[beat] -- "recover_pipeline_runs" --> PW
   PW -- "executor-net" --> Proxy[docker-proxy]
@@ -247,17 +221,22 @@ The reference path is the CI one: the `e2e-stroke-lnm` workflow (`.github/workfl
 
 CI runs `docker compose config` with and without the profile, and `tests/test_deploy_wiring.py` checks the queue routing and the structure of the services. Neither starts containers.
 
-## Release with the legacy cut-over (migration 0012)
+## Removing the legacy test data (LEGACY-01)
 
-Migration `0012_legacy_cutover` moves the legacy studies to the case model (docs/data-model.md 10.1 stage 2): from this release the legacy endpoints and the legacy worker task read and write only the new tables, and `studies` and `processing_jobs` are frozen. A worker of the previous release must not process anything after the migration, and a worker of this release must not start before it. Follow this order, on top of the general deployment protocol (backup first):
+The release that ships migration `0014_drop_legacy` removes the legacy studies flow: the `/api/studies` and `/api/share` endpoints, the Studies page, the legacy worker task and the legacy processor (the development dummy and `compneuro-anatproc`, which were only used for tests) with its worker image `worker/Dockerfile.compneuro`. The `worker` service always builds `worker/Dockerfile`. What the migration drops is listed in [data-model.md section 10](data-model.md#10-the-legacy-studies-model-historical); it deletes no case and no file.
 
-1. Check that no study is processing (admin dashboard), then stop the worker(s): `docker compose stop worker` (and `pipeline-worker` if used). Uploads made from now on stay queued.
-2. Pull the new images. With the new api image and the database still at revision 0011, run the dry run of the reconciliation: `docker compose run --rm --no-deps api python -m app.cli.legacy_reconcile`. It prints what the migration will insert, update and rewrite, how many legacy artefact sizes it will fill and how many files are missing; it exits with status 1 and lists the ids if legacy rows cannot be mapped. Fix those rows (or `STORAGE_ROOT`) and repeat until it passes.
-3. Start the api of the new release (`docker compose up -d api`): its start command runs `alembic upgrade head`, which applies 0012. Check its log for the `legacy reconciliation` and `legacy artefact sizes` lines.
-4. Start the worker(s) of the new release. About a minute after start-up each legacy worker runs one recovery pass: attempts queued before the deploy whose message was lost (or consumed by the old worker) are re-enqueued once, and running attempts whose worker died are failed with `legacy_worker_lost`. To see it, or to run it by hand: `docker compose exec worker python -m app.cli.legacy_recover` (report) and `... --execute`.
-5. Smoke test and `make e2e`.
+The cases that came from legacy studies (all test data) stay, invisible to `/api/v1`, until an administrator deletes them with `python -m app.cli.purge_legacy_cases`. The command never runs inside a migration or at start-up. Operator sequence:
 
-Rollback before any new upload: stop the workers, `alembic downgrade 0011_case_model` (writes back to `studies` and `processing_jobs` whatever changed after the cut-over, docs/data-model.md 10.5), then deploy the previous tag. Rows of `audit_events` and `notifications` keep their `case_id` links; the previous release ignores them.
+1. **Backup.** `make ops-backup` (docs/operations/backup-restore.md). It is the only way back: the 0014 downgrade recreates the dropped tables empty and the purge cannot be undone.
+2. **Deploy.** Check that no legacy study is processing (admin dashboard), pull the new release and start it as usual (`make up`, or `docker compose up -d --build`). The api start command runs `alembic upgrade head`, which applies 0014 after 0015.
+3. **Dry run.** `make purge-legacy-cases` (or `docker compose exec api python -m app.cli.purge_legacy_cases`). It prints, as JSON, the ids of the legacy cases and how many runs, step attempts, run slots and inputs, input files, artefacts, reports, share links, notifications, audit events (detached, not deleted) and case directories would be deleted. Nothing changes. Check that the counts match the test data you expect; cases created through `/api/v1` are never listed.
+4. **Purge.** `make purge-legacy-cases ARGS=--yes`. It deletes those rows in one transaction and commits (on a database error nothing changes), keeping the audit events with their case and run links cleared and recording one `legacy_cases_purged` audit event with the counts and the case ids. Then it removes the case directories under `STORAGE_ROOT` one by one. A directory that cannot be removed is logged and listed in `directory_failures`, and the command exits with status 1; the other directories are still removed. Fix the cause and run `make purge-legacy-cases ARGS=--yes` again: the ids recorded in the `legacy_cases_purged` audit events let it find such leftover directories (reported as `leftover_directories`, also by the dry run) and remove them. Running it again when nothing is left reports zero and changes nothing.
+
+A legacy case is a case with `deployment_profile = 'legacy'` or with a run whose `pipeline_id = 'legacy'`. Both markers survive migration 0014 and cannot be created through `/api/v1`, so the command works the same before and after the migration.
+
+**Variables operators can delete from `.env`.** The settings ignore unknown keys, so leaving them does no harm, but they no longer have any effect: `PROCESSOR_BACKEND`, `PROCESSOR_NAME`, `PROCESSOR_VERSION`, `PROCESSOR_COMMAND`, `PROCESSOR_ENV_PASSTHROUGH`, `COMPNEURO_CONTAINER_IMAGE`, `COMPNEURO_PROJECT_MOUNT`, `COMPNEURO_COMMAND`, `COMPNEURO_ANATPROC_REF`, `WORKER_DOCKERFILE`, `PROCESSING_TIMEOUT_SECONDS`, `ALLOWED_EXTENSIONS`, `GENERATE_OUTPUT_ZIP`, `GENERATE_TECHNICAL_PDF`, `GENERATE_RENDERED_PNG`, `NIFTI_RENDERER`, `NIFTI_RENDER_MAX_FILES`, `NIFTI_RENDER_TIMEOUT_SECONDS`, `TECHNICAL_REPORT_FILENAME`, `BIDS_VALIDATE`, `SHARE_LINK_EXPIRE_HOURS`, `LEGACY_RECOVERY_QUEUED_MINUTES` and `LEGACY_RECOVERY_RUNNING_HOURS`. A `.env` copied from the removed `.env.compneuro.example` keeps working after deleting them. `MAX_CONCURRENT_PROCESSING_JOBS` stays: it is the worker concurrency the admin dashboard shows when no worker answers.
+
+`make backup` and `make restore` now run `make ops-backup` and `make ops-restore`; the old `scripts/backup.sh` and `scripts/restore.sh` are removed.
 
 ## Basic Production
 

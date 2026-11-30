@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from uuid import UUID
 
-from app.schemas.study import ProcessingJobRead
+from pydantic import BaseModel, Field
 
 
 class AdminQueueSummary(BaseModel):
@@ -28,7 +28,7 @@ class AdminUserSummary(BaseModel):
 class AdminStorageSummary(BaseModel):
     root: str
     exists: bool
-    studies_bytes: int = 0
+    used_bytes: int = 0
     disk_total_bytes: int = 0
     disk_used_bytes: int = 0
     disk_free_bytes: int = 0
@@ -40,13 +40,27 @@ class AdminServiceHealth(BaseModel):
     detail: str | None = None
 
 
+class AdminFailedStepRead(BaseModel):
+    step_run_id: UUID
+    pipeline_run_id: UUID
+    case_id: UUID
+    slot: str
+    attempt: int
+    failure_code: str | None = None
+    failure_message: str | None = None
+    queued_at: datetime
+    finished_at: datetime | None = None
+
+
 class AdminDashboardRead(BaseModel):
     generated_at: datetime
     queue: AdminQueueSummary
     users: AdminUserSummary
-    studies_by_status: dict[str, int] = Field(default_factory=dict)
-    jobs_by_status: dict[str, int] = Field(default_factory=dict)
+    # Non-deleted cases by the status of their latest run (``no_run`` without runs).
+    cases_by_status: dict[str, int] = Field(default_factory=dict)
+    # Step attempts by status.
+    step_runs_by_status: dict[str, int] = Field(default_factory=dict)
     storage: AdminStorageSummary
     services: list[AdminServiceHealth] = Field(default_factory=list)
-    recent_failed_jobs: list[ProcessingJobRead] = Field(default_factory=list)
+    recent_failed_steps: list[AdminFailedStepRead] = Field(default_factory=list)
     alerts: list[str] = Field(default_factory=list)

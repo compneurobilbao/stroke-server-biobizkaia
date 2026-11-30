@@ -217,14 +217,6 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
-def require_study_access(study_owner_id: UUID, current_user: User) -> None:
-    if current_user.role == UserRole.admin.value:
-        return
-    if study_owner_id == current_user.id:
-        return
-    raise api_error(ErrorCode.STUDY_NOT_FOUND)
-
-
 def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 

@@ -4,7 +4,7 @@ New event types: ``run_succeeded``, ``run_failed``, ``run_canceled`` (audit), an
 the same ``run_succeeded`` / ``run_failed`` as notifications, created through
 the existing notification service (``create_notification``: internal notice
 plus e-mail when SMTP is configured and the user's preference allows it).
-Recipients follow the legacy rules: the case owner on success; the owner and
+Recipients: the case owner on success; the owner and
 active admins on failure. Messages carry no file names or identifiers other than
 the opaque run id.
 """
@@ -54,7 +54,7 @@ def notify_run_finished(db: Session, run: PipelineRun, settings) -> None:
     """Create notifications for a run that just became ``succeeded`` or ``failed``.
 
     Called after the run's final state is committed; an SMTP failure is recorded
-    on the notification and never changes the run (same rule as legacy studies).
+    on the notification and never changes the run.
     """
     if run.status not in ("succeeded", "failed"):
         return
@@ -92,15 +92,14 @@ def notify_run_finished(db: Session, run: PipelineRun, settings) -> None:
                 f"failed: {run.failure_message or 'no detail recorded'}"
             )
             allowed = user.notify_on_processing_failed
-        notification = create_notification(
+        create_notification(
             db,
             recipient=user,
-            study=None,
             event_type=f"run_{run.status}",
             title=title,
             message=message,
             settings=settings,
             email_allowed=allowed,
+            case_id=run.case_id,
+            pipeline_run_id=run.id,
         )
-        notification.case_id = run.case_id
-        notification.pipeline_run_id = run.id

@@ -1,41 +1,8 @@
 from uuid import uuid4
 
 import pytest
-from fastapi import HTTPException
 
-from app.services.bids import prepare_single_subject_t1w_bids
-from app.services.security import resolve_bids_subject_id
 from app.services.storage import LocalStudyStorage
-
-
-def test_resolve_bids_subject_id_generates_safe_default():
-    study_id = uuid4()
-
-    subject_id = resolve_bids_subject_id("", study_id)
-
-    assert subject_id == f"sub-{study_id.hex[:8]}"
-
-
-def test_resolve_bids_subject_id_rejects_invalid_value():
-    with pytest.raises(HTTPException):
-        resolve_bids_subject_id("patient 01", uuid4())
-
-
-def test_prepare_single_subject_t1w_bids(tmp_path):
-    storage = LocalStudyStorage(tmp_path / "studies")
-    study_id = uuid4()
-    source = tmp_path / "source.nii.gz"
-    source.write_bytes(b"nifti")
-
-    paths = prepare_single_subject_t1w_bids(storage, study_id, source, "sub-O01")
-
-    assert paths.t1w_path.exists()
-    assert paths.t1w_path.name == "sub-O01_T1w.nii.gz"
-    assert (
-        paths.participants_path.read_text(encoding="utf-8")
-        == "participant_id\nsub-O01\n"
-    )
-    assert paths.dataset_description_path.exists()
 
 
 # ---------------------------------------------------------------------------------
@@ -538,19 +505,13 @@ def test_deletion_refuses_symlinks(tmp_path):
     assert (outside / "precious.txt").exists()
 
 
-def test_legacy_study_paths_unchanged(tmp_path):
+def test_case_directory_is_below_the_storage_root(tmp_path):
     storage = LocalStudyStorage(tmp_path / "studies")
-    study_id = uuid4()
-    base = tmp_path / "studies" / str(study_id)
-    assert storage.study_dir(study_id) == base
-    assert storage.bids_data_dir(study_id) == base / "bids_project" / "data"
-    assert storage.preproc_output_dir(study_id) == base / "output" / "Preproc"
-    assert storage.input_original_dir(study_id) == base / "input" / "original"
-    # A back-filled case shares the study directory; the new tree sits beside the legacy one.
-    assert storage.case_dir(study_id) == base
-    storage.prepare(study_id)
-    bids.ensure_raw_dataset(storage, bids.CaseIdentity(study_id, study_id.hex[:12]))
-    assert storage.bids_data_dir(study_id).is_dir()
-    assert storage.rawdata_dir(study_id).is_dir()
-    storage.remove_study(study_id)
+    case_id = uuid4()
+    base = tmp_path / "studies" / str(case_id)
+    assert storage.case_dir(case_id) == base
+    bids.ensure_raw_dataset(storage, bids.CaseIdentity(case_id, case_id.hex[:12]))
+    assert storage.rawdata_dir(case_id).is_dir()
+    assert storage.remove_case_store(case_id) is True
     assert not base.exists()
+    assert storage.remove_case_store(case_id) is False

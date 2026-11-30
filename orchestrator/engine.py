@@ -37,8 +37,9 @@ Design (docs/processing-pipeline.md, "Pipeline orchestrator"):
   ``user_resume`` attempt for every selected slot whose latest attempt is failed
   or canceled; slots that succeeded are kept.
 
-Legacy runs (``pipeline_id = 'legacy'``) are not driven here: the legacy worker task
-``worker.tasks.process_study`` runs their single attempt (docs/data-model.md 10.1).
+Runs back-filled from the removed legacy studies flow (``pipeline_id = 'legacy'``) are
+never driven, claimed or recovered here; the operator deletes them with
+``python -m app.cli.purge_legacy_cases`` (docs/deployment.md).
 """
 
 from __future__ import annotations
@@ -354,8 +355,7 @@ class Orchestrator:
         """Take or renew the lease of an active, non-legacy run.
 
         Legacy and final runs are never stamped: the conditions on
-        ``pipeline_id`` and ``status`` are part of the compare-and-set, so a
-        legacy run keeps the ``orchestrator_task_id`` of the legacy flow.
+        ``pipeline_id`` and ``status`` are part of the compare-and-set.
         """
         now = self.clock()
         stale = now - timedelta(seconds=self.config.lease_seconds)

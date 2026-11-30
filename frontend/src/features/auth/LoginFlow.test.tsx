@@ -48,14 +48,14 @@ afterEach(() => {
 describe('login flow', () => {
   it('redirects anonymous visitors to the login form', async () => {
     mockApi({});
-    renderApp('/studies');
+    renderApp('/cases');
     expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument();
   });
 
-  it('signs in, stores the token and lands on the studies page', async () => {
+  it('signs in, stores the token and lands on the cases page', async () => {
     const fetchMock = mockApi({
       'POST /auth/login': () => jsonResponse({ access_token: 'jwt-123', user: USER }),
-      'GET /studies': () => jsonResponse([]),
+      'GET /v1/cases': () => jsonResponse([]),
     });
     const user = userEvent.setup();
     renderApp('/');
@@ -65,7 +65,7 @@ describe('login flow', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByText('Active session: Ana Test (researcher).')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'My studies' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cases' })).toBeInTheDocument();
     expect(window.localStorage.getItem(TOKEN_KEY)).toBe('jwt-123');
 
     const loginCall = fetchMock.mock.calls.find(([url]) => String(url) === '/api/auth/login');
@@ -74,8 +74,8 @@ describe('login flow', () => {
     expect(init?.method).toBe('POST');
     expect(JSON.parse(String(init?.body))).toEqual({ email: 'ana@example.org', password: 'secret-pass' });
 
-    const studiesCall = fetchMock.mock.calls.find(([url]) => String(url) === '/api/studies');
-    expect(studiesCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer jwt-123' });
+    const casesCall = fetchMock.mock.calls.find(([url]) => String(url) === '/api/v1/cases');
+    expect(casesCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer jwt-123' });
   });
 
   it('shows the server detail when the login fails', async () => {
@@ -129,7 +129,7 @@ describe('login flow', () => {
       'POST /auth/logout': () => jsonResponse({}),
     });
     const user = userEvent.setup();
-    renderApp('/studies');
+    renderApp('/cases');
 
     expect(await screen.findByText('Active session: Ana Test (researcher).')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
@@ -141,7 +141,7 @@ describe('login flow', () => {
     window.localStorage.setItem(TOKEN_KEY, 'stored');
     mockApi({ 'GET /auth/me': () => jsonResponse(USER) });
     renderApp('/admin');
-    expect(await screen.findByRole('heading', { name: 'My studies' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cases' })).toBeInTheDocument();
   });
 });
 

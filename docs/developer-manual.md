@@ -21,31 +21,19 @@ The meaning of each `.env` variable is documented in `docs/configuration.md`.
 
 ## Worker
 
-- Celery in `worker/`.
-- Do not add image analysis or medical interpretation to the worker; use `processor_adapter`.
-- `worker/Dockerfile.compneuro` builds the real worker on top of the `compneuro-anatproc` image and adds the platform's dependencies.
-- Technical post-processing runs in the same worker: it renders NIfTI with FSL `slicer`, generates the PDF and packages results.
-- The recommended concurrency for `compneuro` is `1`, because the flow uses `/project` as a fixed path.
+- Celery in `worker/`; the pipeline orchestrator and executors in `orchestrator/` (docs/processing-pipeline.md).
+- Do not add image analysis or medical interpretation to the worker or the API: processing tools are steps under the step contract (`docs/contracts/`, `steps/`).
+- `worker/Dockerfile` is the only worker image (slim, no processor). The legacy `processor_adapter/`, `external_processor/` and `worker/Dockerfile.compneuro` were removed in LEGACY-01.
 
-## Processor Adapter
+## Case Store (BIDS)
 
-- `processor_adapter.adapter.DummyProcessorAdapter`: keeps the development processor with a PDF.
-- `processor_adapter.adapter.CompneuroAnatprocAdapter`: prepares `/project`, runs `src/apreproc_launcher.sh` and validates `Preproc/BET` and `Preproc/ProbTissue`.
-- `processor_adapter.nifti_renderer`: finds `.nii`/`.nii.gz` in `Preproc` and runs `slicer input -a output.png`.
-- `processor_adapter.technical_pdf_report`: generates the technical PDF with metadata, list of results and rendered PNGs.
-- `processor_adapter.output_packager`: generates the results ZIP with relative paths.
-- `processor_adapter.artifacts`: compatibility bridge for existing imports.
-
-## BIDS
-
-- `backend/app/services/bids.py` prepares BIDS for a single T1w per study.
-- BIDS sessions are not used in this phase.
-- `bids_subject_id` must have the format `sub-XXXX`; example: `sub-O01`.
+- `backend/app/services/bids.py` implements the case store: BIDS raw dataset per case, one derivative dataset per step and run, run provenance and checksums.
+- The BIDS subject label is the platform-generated `Case.subject_label`; no user-chosen file name is stored.
 
 ## Frontend
 
 - React/Vite in `frontend/`.
-- Simple, clear UI (currently in Spanish) with no medical review flows that are not implemented.
+- Simple, clear UI in English and Spanish (`src/i18n/`) with no medical review flows that are not implemented.
 - Install dependencies with `npm install` from `frontend/`; `package-lock.json` pins the resolved versions for reproducibility.
 - Validate frontend changes with `npm run lint`; the configuration lives in `frontend/eslint.config.js` and uses the ESLint 9 flat config format.
 - If deployed with Docker/Nginx and the frontend changes, rebuild the container with `make frontend-rebuild`.
@@ -59,16 +47,17 @@ The meaning of each `.env` variable is documented in `docs/configuration.md`.
 
 ## Basic Multi-User Support
 
-The platform includes local login with JWT, `admin`/`researcher` roles, a per-study owner and a history filtered by permissions.
+The platform includes local login with JWT, `admin`/`researcher` roles, a per-case owner and lists filtered by permissions.
 
 Main points:
 
 - `backend/app/models/user.py`: `User` model, roles and the `system` user.
 - `backend/app/services/auth.py`: PBKDF2 hashing, JWT, current-user and admin dependencies.
 - `backend/app/cli/create_admin.py`: creation or update of the initial admin.
-- `backend/app/cli/retention.py`: dry run and explicit execution of study retention.
+- `backend/app/cli/retention.py`: dry run and explicit execution of case retention.
+- `backend/app/cli/purge_legacy_cases.py`: dry run and explicit deletion of the cases left by the removed legacy studies flow (docs/deployment.md).
 - `backend/alembic/versions/0004_multiuser_auth.py`: `users` table, `owner_user_id` and `actor_user_id`.
-- `frontend/src/main.jsx`: login, session, "my studies" view and basic admin user management.
+- `frontend/src/features/`: login, cases and runs, notifications and administration.
 
 Create the first admin:
 
@@ -76,12 +65,12 @@ Create the first admin:
 make create-admin EMAIL=admin@example.org
 ```
 
-Basic job management includes truncated logs, cancellation of queued or running jobs, retry of failed ones and safe deletion. The admin dashboard already shows the global state of the queue, jobs, storage, services, users and studies by status. Local backup and restore, secure sharing of PDF reports, notifications, per-user quotas, technical review of results and initial retention via CLI are already available. The next recommended phase is multiple upload and batches.
+Runs can be canceled and resumed; step logs are available per attempt. The admin dashboard shows the queue of step attempts, storage, services, users and cases by status. Backup and restore, notifications, per-user quotas and retention via CLI are available. Multiple upload is left for a later phase.
 
 Minimum expected permissions:
 
-- `admin`: can see all studies, manage users and access the administrative view.
-- `researcher`: can upload, list, view and download only their own studies.
+- `admin`: can see all cases, manage users and access the administrative view.
+- `researcher`: can create, list, view and download only their own cases.
 - Unauthenticated user: cannot access sensitive endpoints.
 
 Outside the current implementation:
@@ -89,7 +78,6 @@ Outside the current implementation:
 - Google/OIDC.
 - ORCID.
 - Complete `viewer` role.
-- ZIP sharing through links.
 - Advanced institutional email.
 - Automatic retention.
 - Multiple upload.
@@ -102,11 +90,11 @@ Use this table before modifying the system. The idea is to change the minimum th
 
 | Change | Review | Validate |
 | --- | --- | --- |
-| API endpoint, permissions or JSON response | `backend/app/api/routes.py`, `backend/app/schemas/`, `docs/api.md`, tests in `tests/test_api.py` | `make test`, `make lint` |
-| Persistent model | `backend/app/models/`, Alembic migration, `docs/architecture.md`, tests | `make test`, `make lint` |
-| Worker or processing states | `worker/tasks.py`, `processor_adapter/`, `docs/processing-pipeline.md`, `docs/operations-manual.md` | `make test`, `make lint` |
-| External processor or worker Dockerfile | `processor_adapter/`, `worker/Dockerfile.compneuro`, `docs/configuration.md`, `docs/deployment.md` | `make test`, `make lint`, manual test if using the real `compneuro` |
-| Frontend | `frontend/src/main.jsx`, `frontend/src/styles.css`, `frontend/README.md`, user manual if the flow changes | `npm run lint` from `frontend/` |
+| API endpoint, permissions or JSON response | `backend/app/api/` (`v1/` for cases and runs), `backend/app/schemas/`, `docs/api.md`, `docs/api/openapi-v1.json`, tests in `tests/test_api.py` and `tests/test_api_v1*.py` | `make test`, `make lint` |
+| Persistent model | `backend/app/models/`, Alembic migration, `docs/data-model.md`, `tests/test_migrations_postgres.py` | `make test`, `make lint` |
+| Worker, orchestrator or run states | `worker/tasks.py`, `orchestrator/`, `docs/processing-pipeline.md`, `docs/operations-manual.md` | `make test`, `make lint` |
+| Processing tool | a step under `steps/` (or an external repository), `pipelines/`, `docs/contracts/` | `make test-steps`, step CI |
+| Frontend | `frontend/src/`, both i18n catalogues, `frontend/README.md`, user manual if the flow changes | `npm run lint` from `frontend/` |
 | Configuration or `.env` variables | `.env.example`, `docker-compose.yml`, `backend/app/core/config.py`, `docs/configuration.md` | `make check-secrets`, `make check-docs` |
 | Documentation only | affected README/doc and cross-links | `make check-docs` |
 

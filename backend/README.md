@@ -1,72 +1,51 @@
 # Backend
 
-This folder contains the system's HTTP API. It is implemented with FastAPI and is responsible for authenticating users, receiving studies, validating them, recording metadata in PostgreSQL, enqueueing Celery tasks and serving downloads according to permissions.
+This folder contains the system's HTTP API. It is implemented with FastAPI and is responsible for authenticating users, managing cases, inputs and runs, recording metadata in PostgreSQL, enqueueing Celery tasks and serving results according to permissions.
 
 ## Responsibility
 
-- Expose REST endpoints under `/api`.
-- Publish OpenAPI documentation at `/api/docs`.
+- Expose REST endpoints under `/api` (auth, users, notifications, admin) and the versioned case and run API under `/api/v1` (docs/api.md).
+- Publish OpenAPI documentation at `/api/docs` and `/api/v1/docs`.
 - Authenticate users with local login and JWT.
-- Apply `admin`/`researcher` roles and per-study ownership.
-- Validate file extensions, sizes and names.
-- Store inputs in `data/studies/{study_id}/input`.
-- Create `Study`, `ProcessingJob` and `AuditEvent` records.
-- Enqueue asynchronous processing.
-- Serve PDF/ZIP downloads once the worker has produced them.
+- Apply roles and per-case ownership (docs/data-model.md section 9).
+- Validate uploaded inputs (size, format) and store them in the case store under `STORAGE_ROOT`.
+- Create cases, input files, runs and audit events; enqueue pipeline runs.
+- Serve artefacts, step logs and reports.
 - Create users from the admin panel, edit quotas, soft-delete users and allow the initial admin to be created via CLI.
-- Expose job details, truncated logs, cancellation of queued or running jobs, retry of failed jobs and safe deletion.
 - Expose an admin dashboard with aggregated metrics, healthchecks and basic alerts.
-- Manage temporary PDF download links, preferences/notifications and technical review of results.
+- Manage notification preferences and internal notifications.
 
 ## Code Layout
 
 - `app/main.py`: creates the FastAPI application, configures CORS and registers the routes.
-- `app/api/routes.py`: defines the HTTP endpoints. It is the API entry layer and does not run heavy processing.
-- `app/schemas/admin.py`: Pydantic schemas for the admin dashboard.
-- `app/cli/create_admin.py`: command to create or update the initial admin.
-- `app/core/config.py`: centralises environment-variable configuration using `pydantic-settings`.
-- `app/db/base.py`: defines the SQLAlchemy declarative base class.
-- `app/db/session.py`: creates the engine, the session and the `get_db` dependency.
-- `app/models/`: contains the persistent tables.
-- `app/schemas/`: contains Pydantic models for HTTP responses.
-- `app/services/`: contains helper logic for storage, auditing, upload safety and authentication.
-- `alembic/`: contains database migrations.
+- `app/api/`: HTTP routers by area (`auth.py`, `users.py`, `notifications.py`, `admin.py`) and `v1/` (cases, runs, results, implementations, presets).
+- `app/cli/`: administrative commands (`create_admin`, `retention`, `seed_implementations`, `purge_legacy_cases`, ...).
+- `app/core/config.py`: centralises environment-variable configuration using `pydantic-settings`; unknown variables are ignored.
+- `app/db/`: SQLAlchemy base, engine and session.
+- `app/models/`: the persistent tables (docs/data-model.md).
+- `app/schemas/`: Pydantic models for HTTP requests and responses.
+- `app/services/`: storage, auditing, quota, retention, notifications and authentication.
+- `alembic/`: database migrations.
 - `requirements.txt`: Python dependencies shared by the API and the worker.
-- `Dockerfile`: image used by `api` and `worker`.
+- `Dockerfile`: image used by `api`.
 
 ## Main Models
 
-- `User`: local users with the `admin` or `researcher` role.
-- `Study`: the uploaded study, its paths, status and technical metadata.
-- `ProcessingJob`: one concrete run of the asynchronous processing.
+- `User`: local users with their role.
+- `Case`, `InputFile`: a pseudonymous case and its uploaded inputs.
+- `PipelineRun`, `RunSlot`, `StepRun`: a run of a pipeline, its slots and the step attempts.
+- `Artifact`, `Report`: recorded outputs and reports of a run.
 - `AuditEvent`: records relevant events for traceability.
-- `ShareLink`: temporary, revocable links to download technical PDFs only.
-- `Notification`: records internal notices and email delivery status.
+- `Notification`: internal notices and email delivery status.
 
-## Upload Flow
-
-1. The user obtains a token with `POST /api/auth/login`.
-2. `POST /api/studies/upload` receives an authenticated `UploadFile`.
-3. `validate_upload` sanitises and validates the name.
-4. `LocalStudyStorage.save_upload` stores the file and computes size/checksum.
-5. A `Study` with `owner_user_id` and a `ProcessingJob` with status `queued` are created.
-6. An audit event is recorded with `record_event` and the acting user.
-7. `process_study.delay(...)` is called to delegate the work to the worker.
-
-## Job Management
-
-- `GET /api/studies/{study_id}/detail`: the study and its jobs.
-- `GET /api/studies/{study_id}/logs`: truncated `processor.log` and `rendering.log`.
-- `POST /api/studies/{study_id}/cancel`: cancels queued jobs or requests termination of running jobs.
-- `POST /api/studies/{study_id}/retry`: re-enqueues failed studies.
-- `DELETE /api/studies/{study_id}`: soft delete plus physical deletion if it is not processing.
+The legacy `Study` and `ProcessingJob` models, the `/api/studies` endpoints and the public PDF share links were removed in LEGACY-01 (docs/data-model.md section 10). Cases left from that flow are deleted with `python -m app.cli.purge_legacy_cases` (docs/deployment.md).
 
 ## Admin Dashboard
 
 - `GET /api/admin/dashboard`: global summary, `admin` only.
-- Aggregates queue, jobs by status, users, studies by status, storage, healthchecks and alerts.
-- It does not invoke processing or access the external processor; it only queries the DB, Redis, the worker and the filesystem.
+- Aggregates the queue of step attempts, step attempts and cases by status, users, storage, healthchecks and alerts.
+- It does not run processing; it only queries the DB, Redis, the worker and the filesystem.
 
 ## Architectural Limits
 
-The API must not import or know the internal details of the external processor. Actual execution is delegated to the worker and always goes through `processor_adapter`.
+The API must not import or know the internal details of processing tools. Runs are delegated to the worker, which runs steps through executors under the step contract.

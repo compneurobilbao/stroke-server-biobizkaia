@@ -20,4 +20,4 @@ Load this skill when you start a task in this repository or need to rebuild cont
 
 ## Reminder
 
-Processing tools enter only as steps under the step contract. `processor_adapter/` is the legacy boundary; do not add adapters there.
+Processing tools enter only as steps under the step contract. Do not add per-tool adapters.

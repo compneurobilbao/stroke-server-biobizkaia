@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { AdminDashboard } from '../../api/types';
 import { formatBytes, sumValues } from '../../shared/format';
-import { Status } from '../../shared/Status';
 import { useFormatters } from '../../shared/useFormatters';
+import { RunStatusBadge } from '../cases/RunStatusBadge';
 
 function MetricCard({ label, value }: { label: string; value: string | number }) {
   return (
@@ -21,7 +21,7 @@ function StatusBreakdown({ values }: { values: Record<string, number> }) {
     <div className="breakdown-list">
       {entries.map(([status, count]) => (
         <div key={status}>
-          <Status value={status} />
+          {status === 'no_run' ? <span className="run-badge">{t('admin.noRun')}</span> : <RunStatusBadge state={status} />}
           <strong>{count}</strong>
         </div>
       ))}
@@ -49,13 +49,13 @@ export function DashboardCard({ dashboard, onRefresh }: { dashboard: AdminDashbo
           label={t('admin.activeUsers')}
           value={`${dashboard.users.active}/${dashboard.users.total}`}
         />
-        <MetricCard label={t('admin.studies')} value={sumValues(dashboard.studies_by_status)} />
-        <MetricCard label={t('admin.uploads')} value={formatBytes(dashboard.storage.studies_bytes)} />
+        <MetricCard label={t('admin.cases')} value={sumValues(dashboard.cases_by_status)} />
+        <MetricCard label={t('admin.storageUsed')} value={formatBytes(dashboard.storage.used_bytes)} />
         <MetricCard label={t('admin.diskFree')} value={formatBytes(dashboard.storage.disk_free_bytes)} />
       </div>
 
-      <h3>{t('admin.studiesByStatus')}</h3>
-      <StatusBreakdown values={dashboard.studies_by_status} />
+      <h3>{t('admin.casesByStatus')}</h3>
+      <StatusBreakdown values={dashboard.cases_by_status} />
 
       <p className="hint">
         {t('admin.lastUpdate', {

@@ -27,7 +27,7 @@ Report findings by severity, with file and line where possible. Look for:
 - Bugs and behaviour regressions.
 - Security risks, secrets, `.env` content, or any patient or non-redistributable data.
 - Scope: files changed outside the card's "Touches" list; features the card does not ask for.
-- Step contract compliance (`docs/contracts/`): processing tools only as steps, manifests valid under `contracts/validate.py`, no tool wired directly into the API or the worker, no new adapter classes in `processor_adapter/`.
+- Step contract compliance (`docs/contracts/`): processing tools only as steps, manifests valid under `contracts/validate.py`, no tool wired directly into the API or the worker, no per-tool adapter classes.
 - Missing tests or docs for functional changes; new Spanish text outside the i18n catalogues and report templates.
 - The definition of done from plan section 7 (acceptance shown, CI green, docs updated, changelog when in scope).
 - Dangerous commands or permissions that are too broad.

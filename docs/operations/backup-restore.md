@@ -2,7 +2,7 @@
 
 This page covers `scripts/ops/backup.sh` and `scripts/ops/restore.sh` (`make ops-backup`, `make ops-restore`). They back up a Docker Compose deployment as one unit: the PostgreSQL database and the data tree that its rows point to. CI runs backup -> wipe -> restore on a throwaway stack in `.github/workflows/backup-restore.yml` (`scripts/ops/test_backup_restore.sh`).
 
-The older `make backup` / `make restore` (`scripts/backup.sh`, `scripts/restore.sh`, docs/operations-manual.md) remain for in-place rollback of the legacy study model. They pause `api` and `worker`, archive only the folders of rows in the frozen `studies` table, and do not cover cases, pipeline runs or bundles. Use the scripts on this page for deployments that run the case model and pipeline runs.
+`make backup` and `make restore` are aliases of `make ops-backup` and `make ops-restore`. The older studies-only scripts (`scripts/backup.sh`, `scripts/restore.sh`) were removed with the legacy studies flow (LEGACY-01). Take a backup with these scripts before deploying migration `0014_drop_legacy` and before running `python -m app.cli.purge_legacy_cases --yes` (docs/deployment.md).
 
 ## What is backed up
 
@@ -22,7 +22,7 @@ The dump is taken with `docker compose exec postgres pg_dump`, using the `POSTGR
 ### What is not backed up
 
 - **Reference bundle payloads**, by default. They are large, immutable and re-creatable from their sources: each version is identified by its content digest and manifest SHA-256 (in `bundles.tsv`), so a copy put back at `data/bundles/<id>/<version>/` is checked by `python -m orchestrator.bundles --store db verify` after a restore. Pass `--include-bundles` when the original sources are not kept anywhere else.
-- **Redis.** The Celery queue is transient state. Runs are recorded in PostgreSQL and `recover_pipeline_runs` (the `beat` service) resumes or fails runs whose task was lost. Legacy jobs that were queued at backup time need the handling in docs/operations-manual.md ("Legacy studies left without a task").
+- **Redis.** The Celery queue is transient state. Runs are recorded in PostgreSQL and `recover_pipeline_runs` (the `beat` service) resumes or fails runs whose task was lost.
 - **`data/pre-restore/`**, the safety copies left by earlier restores.
 - **Configuration and secrets**: `.env`, TLS certificates, the reverse-proxy configuration and any Compose overrides that are not in the repository. Keep them in the deployment's secret store. A restore needs the same `AUTH_SECRET_KEY` for existing tokens and share links to stay valid. Users can log in again with a new key.
 - **Container images.** Step images are pinned by digest in the pipeline and pulled again. Application images are rebuilt from the git commit in the manifest.

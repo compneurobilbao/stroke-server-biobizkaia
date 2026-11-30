@@ -16,9 +16,6 @@ class Notification(Base):
     recipient_user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id"), nullable=False, index=True
     )
-    study_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("studies.id"), index=True
-    )
     case_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("cases.id"), index=True
     )
@@ -37,4 +34,3 @@ class Notification(Base):
     email_error: Mapped[str | None] = mapped_column(Text)
 
     recipient = relationship("User", back_populates="notifications")
-    study = relationship("Study", back_populates="notifications")

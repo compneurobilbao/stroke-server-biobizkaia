@@ -23,7 +23,7 @@ The overview also shows greyed-out stages marked **In development**: **Normalisa
 2. Enter your **Email** and **Password** and press **Sign in**.
 3. Use **Sign out** when you finish. If you see "The session has expired. Please sign in again.", sign in again.
 
-Accounts are created by an administrator; there is no public registration. The language can be switched with the **Language** selector (English or Spanish).
+After signing in you land on **Cases**, the list of your cases. Accounts are created by an administrator; there is no public registration. The language can be switched with the **Language** selector (English or Spanish).
 
 ## 3. Prepare your lesion mask
 

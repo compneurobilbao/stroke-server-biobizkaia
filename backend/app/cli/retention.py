@@ -11,13 +11,13 @@ from app.services.storage import LocalStudyStorage
 def main() -> None:
     settings = get_settings()
     parser = argparse.ArgumentParser(
-        description="Apply the study retention policy"
+        description="Apply the case retention policy"
     )
     parser.add_argument(
         "--days",
         type=int,
         default=settings.retention_days,
-        help="Minimum retention days before a study is considered for deletion",
+        help="Minimum retention days before a case is considered for deletion",
     )
     parser.add_argument(
         "--execute",
@@ -50,7 +50,7 @@ def main() -> None:
     for candidate in result.candidates:
         print(
             f"- {candidate.id} | {candidate.status} | "
-            f"{candidate.created_at.isoformat()} | {candidate.original_filename}"
+            f"{candidate.created_at.isoformat()}"
         )
 
 

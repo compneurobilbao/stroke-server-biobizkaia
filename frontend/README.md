@@ -5,27 +5,24 @@ Esta carpeta contiene la GUI web sencilla en castellano. Está implementada con 
 ## Responsabilidad
 
 - Mostrar login local y mantener sesión JWT en cliente.
-- Mostrar una pantalla clara para subir estudios anonimizados.
-- Listar estudios visibles según permisos.
-- Mostrar estados de procesamiento.
-- Permitir descargar PDF/ZIP cuando estén disponibles y el usuario tenga permiso.
-- Mostrar detalle de jobs y logs truncados.
-- Permitir a researchers cancelar jobs en cola o en procesamiento y reintentar fallidos; permitir borrar estudios permitidos que no están en ejecución.
+- Listar los casos visibles según permisos (`/cases`, página inicial) y crear casos con su asistente.
+- Elegir el análisis (preset o plan de ejecución), lanzar ejecuciones y seguir su estado.
+- Permitir descargar resultados e informes cuando estén disponibles y el usuario tenga permiso.
+- Mostrar los pasos de cada ejecución y sus logs; cancelar y reanudar ejecuciones.
 - Permitir gestión básica de usuarios, estado activo y cuotas para admin.
 - Mostrar dashboard operativo para admin.
 - Mostrar notificaciones internas y preferencias de correo.
-- Permitir compartir PDF técnicos mediante enlaces temporales y revocables.
-- Permitir marcar resultados como `Solo técnico`, `Revisado` o `Validado` para trazabilidad interna.
-- Mostrar advertencias de uso responsable del PDF técnico.
+
+La antigua página de estudios (`/studies`: subida de una imagen T1w, PDF técnico y enlaces públicos de PDF) se eliminó en LEGACY-01.
 
 ## Estructura Del Código
 
 - `src/main.tsx`: entry point (router, i18n, styles).
-- `src/App.tsx`: providers and routes (`/login`, `/studies`, `/notifications`, `/admin`; `/` redirects to `/studies`).
+- `src/App.tsx`: providers and routes (`/login`, `/cases`, `/cases/new`, `/cases/:caseId`, runs, `/notifications`, `/admin`, `/about`; any other path redirects to `/cases`).
 - `src/api/`: shared API client (`client.ts`: bearer token, 401 handling, `ApiError` with `detail` and optional `code`) and payload types.
-- `src/features/auth|studies|notifications|admin/`: one module per feature (pages, components, API calls).
+- `src/features/auth|cases|notifications|admin/`: one module per feature (pages, components, API calls).
 - `src/layout/`: page shell, navigation and language switch.
-- `src/shared/`: formatting helpers, message context, status badge.
+- `src/shared/`: formatting helpers and message context.
 - `src/i18n/`: `react-i18next` setup; catalogues in `locales/en.json` (source) and `locales/es.json`. The language switch is persisted in `localStorage`.
 - `src/styles.css`: define el estilo visual de la interfaz.
 - `index.html`: punto de entrada HTML de Vite.
@@ -50,17 +47,13 @@ All dependencies are pinned to exact versions and `package-lock.json` is committ
 ## Flujo En La UI
 
 1. El usuario inicia sesión contra `/api/auth/login`.
-2. La UI guarda el token local y consulta `/api/auth/me`.
-3. El usuario selecciona un fichero.
-4. La UI envía `POST /api/studies/upload` con `FormData` y `Authorization: Bearer`.
-5. La UI refresca el listado de estudios permitido para el usuario.
-6. Cada 5 segundos consulta `/api/studies` para actualizar estados.
-7. Si el usuario es `admin`, consulta `/api/admin/dashboard` y lo refresca periódicamente.
-8. La tabla permite ver detalle/logs y ejecutar acciones según estado del estudio.
-9. Si `has_pdf` o `has_output_zip` es verdadero, descarga con `fetch` autenticado.
-10. Si el estudio completado tiene PDF, permite crear/revocar enlaces temporales de descarga.
-11. La UI muestra notificaciones internas y permite activar/desactivar correos de cierre.
+2. La UI guarda el token local, consulta `/api/auth/me` y abre `/cases`.
+3. El asistente crea el caso y sube sus entradas por `/api/v1` con `Authorization: Bearer`.
+4. El usuario elige el análisis y lanza la ejecución; la UI consulta periódicamente su estado.
+5. Si el usuario es `admin`, consulta `/api/admin/dashboard` y lo refresca periódicamente.
+6. Las descargas de resultados e informes se hacen con `fetch` autenticado.
+7. La UI muestra notificaciones internas y permite activar/desactivar correos de cierre.
 
 ## Criterio De Diseño
 
-La interfaz es deliberadamente simple. Incluye login local, historial por usuario, gestión básica de jobs, dashboard operativo, usuarios/cuotas admin, sharing de PDF, notificaciones y una marca de revisión técnica. No incluye revisión clínica formal, lotes, pantalla GUI de retención ni flujos hospitalarios futuros.
+La interfaz es deliberadamente simple. Incluye login local, casos y ejecuciones por usuario, dashboard operativo, usuarios/cuotas admin y notificaciones. No incluye revisión clínica formal, lotes, pantalla GUI de retención ni flujos hospitalarios futuros.

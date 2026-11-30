@@ -69,7 +69,7 @@
       "docker compose down -v*": "deny",
       "make clean": "ask",
       "make migrate": "ask",
-      "make e2e": "ask",
+      "make purge-legacy-cases*": "ask",
       "*deploy*": "deny"
     },
     "external_directory": "ask",

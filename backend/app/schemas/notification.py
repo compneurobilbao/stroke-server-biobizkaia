@@ -9,7 +9,8 @@ from pydantic import BaseModel
 class NotificationRead(BaseModel):
     id: UUID
     recipient_user_id: UUID
-    study_id: UUID | None = None
+    case_id: UUID | None = None
+    pipeline_run_id: UUID | None = None
     event_type: str
     title: str
     message: str
