@@ -9,7 +9,7 @@ Scope: $ARGUMENTS
 Check, against `docs/plan/IMPLEMENTATION_PLAN.md` (section 2), `docs/contracts/` and `docs/adr/`:
 
 - Separation of API, worker/orchestrator, executors, steps, frontend and infrastructure.
-- Processing tools only as contract steps; no tool wired into the API or worker; no new adapters in `processor_adapter/`.
+- Processing tools only as contract steps; no tool wired into the API or worker; no per-tool adapters.
 - Provenance and traceability: inputs hashed, image digests, bundles and parameters recorded.
 - Reference data and models as bundles, not code.
 - Basic security (auth, ownership, path handling, secrets) and the public-repository rules.

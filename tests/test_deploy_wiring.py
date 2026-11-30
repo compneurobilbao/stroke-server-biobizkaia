@@ -161,3 +161,22 @@ def test_pipeline_worker_receives_its_concurrency_and_smtp_settings(compose):
     for key in ("APP_PUBLIC_BASE_URL", "NOTIFICATIONS_EMAIL_ENABLED", "SMTP_HOST", "SMTP_PORT",
                 "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM_EMAIL", "SMTP_USE_TLS"):
         assert env[key] == compose["api"]["environment"][key], key
+
+
+def test_settings_tolerate_leftover_legacy_keys_in_env_file(tmp_path, monkeypatch):
+    """An existing .env may still set variables of the removed legacy processor."""
+    from app.core.config import Settings
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "PROCESSOR_BACKEND=compneuro\n"
+        "COMPNEURO_COMMAND=bash /app/src/apreproc_launcher.sh\n"
+        "WORKER_DOCKERFILE=worker/Dockerfile.compneuro\n"
+        "ALLOWED_EXTENSIONS=.nii.gz\n"
+        "MAX_UPLOAD_SIZE_MB=7\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("SHARE_LINK_EXPIRE_HOURS", "72")
+    settings = Settings(_env_file=env_file)
+    assert settings.max_upload_size_mb == 7
+    assert not hasattr(settings, "processor_backend")

@@ -23,19 +23,17 @@ You normally work on one card of the plan. Read the card (search the plan for it
 
 ## Repository layout
 
-- `backend/`: FastAPI app (`app/main.py`), SQLAlchemy 2 models (`app/models/`), Pydantic schemas (`app/schemas/`), services (`app/services/`), CLIs (`app/cli/`), Alembic migrations (`alembic/versions/`). HTTP routers are split by area in `backend/app/api/`: `auth.py`, `users.py`, `studies.py`, `shares.py`, `notifications.py`, `admin.py`, with shared code in `helpers.py`; the versioned case and run API goes into `backend/app/api/v1/` (card F0-30).
+- `backend/`: FastAPI app (`app/main.py`), SQLAlchemy 2 models (`app/models/`), Pydantic schemas (`app/schemas/`), services (`app/services/`), CLIs (`app/cli/`), Alembic migrations (`alembic/versions/`). HTTP routers are split by area in `backend/app/api/`: `auth.py`, `users.py`, `notifications.py`, `admin.py`, with shared code in `helpers.py`; the versioned case and run API goes into `backend/app/api/v1/` (card F0-30).
 - `worker/`: Celery app and tasks; long work never runs inside an HTTP request.
 - `orchestrator/executors/`: the executor interface (`base.py`: `Executor` with `submit`, `poll`, `cancel`, `collect`, `cleanup`) and the `subprocess` backend. The `docker` and `slurm` backends and the pipeline orchestrator are added by their cards.
-- `processor_adapter/`: legacy boundary to the dummy processor and `compneuro-anatproc`, run through the executor interface by `executor_bridge.py`. Kept during the migration; do not add new adapter classes here (new tools are steps).
-- `external_processor/`: dummy development processor, no scientific or clinical validity.
 - `steps/`: step SDK (`steps/sdk/`, package `stroke_step_sdk`), the template step (`steps/template/`) and the steps of this repository (e.g. `steps/lesion-qc/`).
 - `contracts/`: machine-readable side of the step contract (see above).
 - `fixtures/`: deterministic synthetic test data generator (`python -m fixtures.generate`) and its committed output in `fixtures/data/`; licences in `fixtures/LICENCES.md`.
 - `frontend/`: React + TypeScript + Vite UI; routed feature modules in `src/features/`, API client in `src/api/`, i18n in `src/i18n/` (English source strings, Spanish catalogue).
-- `infra/reverse-proxy/`: Nginx entry point. `docker-compose.yml`: the stack. `worker/Dockerfile.compneuro`: optional worker image for the legacy anatproc path.
-- `scripts/`: smoke, seed, backup and restore, docs and secrets checks, `e2e_openneuro_t1w.py`.
-- `tests/`: backend, worker, adapter, executor, migration, contract and fixture tests.
-- `data/studies/`: local case storage, ignored by Git.
+- `infra/reverse-proxy/`: Nginx entry point. `docker-compose.yml`: the stack. `worker/Dockerfile`: the only worker image (slim, no processor).
+- `scripts/`: smoke, seed, docs and secrets checks; deployment backup and restore in `scripts/ops/`.
+- `tests/`: backend, worker, orchestrator, executor, migration, contract and fixture tests.
+- `data/`: local case storage, ignored by Git.
 - `.github/workflows/`: `ci.yml` (backend lint and pytest, Alembic on PostgreSQL, frontend typecheck/lint/test/build, docs and secrets checks, gitleaks, Docker builds) and `steps.yml` (SDK and step tests, step images under Docker and Apptainer).
 
 ## Commands
@@ -47,7 +45,7 @@ make rebuild             # rebuild and recreate all services
 make migrate             # alembic upgrade head inside the api container
 make test                # pytest tests (PYTHONPATH=.:backend)
 make test-steps          # step SDK and step tests; separate virtualenv, see the Makefile comment and steps/README.md
-make lint / make format  # ruff check / ruff format on backend worker processor_adapter tests
+make lint / make format  # ruff check / ruff format on backend worker orchestrator tests
 make check-docs          # required docs present
 make check-secrets       # basic secret scan (gitleaks also runs in CI and in pre-commit)
 make smoke               # healthcheck through the proxy on a running stack
@@ -73,7 +71,7 @@ The Python test suite needs a POSIX system (Linux, macOS, WSL or a container); i
 - A processing tool enters the platform **only as a step that follows the step contract** (`docs/contracts/`, ADR-0001): a container image plus `step.yaml`, the fixed command `run --in /in --out /out --params /in/params.json`, typed inputs and outputs from `contracts/artefact-types.yaml`, `provenance.json`, exit codes 0 / 10 / other. Build steps with the SDK and the template in `steps/`; validate manifests with `contracts/validate.py`.
 - Pipelines are declarative `pipeline.yaml` files with slots (D2, D15), run by our orchestrator through executors (D3). Do not wire a tool into the API or the worker directly, and do not add per-tool adapter classes.
 - Reference data and model weights are versioned bundles (`bundle.yaml`, ADR-0006) mounted read-only; they never go into Git.
-- When wrapping an existing scientific tool, do not change its algorithm unless the card says so. The legacy `compneuro-anatproc` integration treats that repository as a versioned black box and only runs `src/apreproc_launcher.sh`.
+- When wrapping an existing scientific tool, do not change its algorithm unless the card says so.
 - Changing the contract after F0-10 needs a new ADR, a version bump (`docs/contracts/versioning.md`) and owner approval.
 
 ### Data

@@ -1,6 +1,6 @@
 # Demonstration Guide For The Thesis Committee (Historical Note)
 
-> Historical note: this was the live-demo script for the master's thesis defence of the prototype. It is kept for reference only; the thesis framing no longer applies to the project.
+> Historical note: this was the live-demo script for the master's thesis defence of the prototype. It is kept for reference only; the thesis framing no longer applies to the project. It describes the legacy studies flow (`processor_adapter`, `compneuro-anatproc`, the Studies page), which was removed in LEGACY-01 (docs/data-model.md section 10).
 
 This guide was meant as operational support during the defence. It does not replace the thesis report: it orders what to show, what to say and what to avoid in order to demonstrate the system live without depending on a long processing run finishing during the session.
 

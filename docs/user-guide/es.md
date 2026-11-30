@@ -23,7 +23,7 @@ El esquema muestra además etapas en gris marcadas como **En desarrollo**: **Nor
 2. Escriba su **Correo electrónico** y su **Contraseña** y pulse **Entrar**.
 3. Use **Cerrar sesión** al terminar. Si aparece "La sesión ha expirado. Vuelva a iniciar sesión.", inicie sesión de nuevo.
 
-Las cuentas las crea un administrador; no hay registro público. El idioma se cambia con el selector **Idioma** (English o Español).
+Tras iniciar sesión se abre **Casos**, la lista de sus casos. Las cuentas las crea un administrador; no hay registro público. El idioma se cambia con el selector **Idioma** (English o Español).
 
 ## 3. Preparar la máscara de lesión
 

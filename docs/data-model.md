@@ -15,7 +15,7 @@ Contents:
 7. [State machines](#7-state-machines)
 8. [Slot choice, parameters, bundles, accounting and provenance](#8-slot-choice-parameters-bundles-accounting-and-provenance)
 9. [Permission matrix](#9-permission-matrix)
-10. [Migration from `Study` and `ProcessingJob`](#10-migration-from-study-and-processingjob)
+10. [The legacy studies model (historical)](#10-the-legacy-studies-model-historical)
 11. [Decisions taken beyond the plan](#11-decisions-taken-beyond-the-plan)
 12. [Open points for the project owner](#12-open-points-for-the-project-owner)
 
@@ -213,7 +213,7 @@ Column tables list: name, type, nullability (`N` = nullable), constraints and no
 
 ### 4.1 `Case` (`cases`)
 
-A pseudonymous subject with one acute session. Replaces the role of `Study`. Written by: case API (F0-30), legacy alias, retention.
+A pseudonymous subject with one acute session. Replaces the role of `Study`. Written by: case API (F0-30), retention; legacy rows by migrations 0011/0012 only.
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
@@ -228,8 +228,7 @@ A pseudonymous subject with one acute session. Replaces the role of `Study`. Wri
 | `updated_at` | timestamptz | no | Updated on any change to this row. |
 | `deleted_at` | timestamptz | N | Soft delete. Set when the case is deleted by a user or by retention; its files are removed from the case store in the same operation. Rows are kept. |
 | `keep_forever` | boolean | no | Default `false`. Retention exemption; admin only. |
-| `legacy_study_id` | uuid | N | Unique, FK `studies.id`. Set only on back-filled rows (equal to `id`). Dropped by migration 0014. |
-| `legacy_attributes` | jsonb | N | Fields used only by the legacy aliases (section 10.4). `NULL` for cases never touched by an alias. Identifying keys are removed by migration 0014. |
+| `legacy_attributes` | jsonb | N | Fields kept from the legacy studies model (section 10) on back-filled cases, for example `processor_backend`. `NULL` for every case created through `/api/v1`. The identifying keys `original_filename` and `bids_subject_id` were removed by migration 0014. |
 
 Indexes: `uq_cases_subject_label`; `ix_cases_owner_user_id_created_at` (`owner_user_id`, `created_at`); `ix_cases_deleted_at`.
 
@@ -247,7 +246,7 @@ Valid bands are the 5-year bands `0-4` … `85-89` (`lo % AGE_BAND_WIDTH_YEARS =
 
 ### 4.2 `InputFile` (`input_files`)
 
-A user-supplied file attached to a case under a role. Written by: case API, legacy alias.
+A user-supplied file attached to a case under a role. Written by: case API; legacy rows by migrations 0011/0012 only.
 
 | Column | Type | Null | Constraints / notes |
 |---|---|---|---|
@@ -299,7 +298,6 @@ One execution of one pipeline version on one case. Resume and retry stay in the 
 | `failed_step_run_id` | uuid | N | FK `step_runs.id` (`use_alter`, the tables reference each other). The attempt that stopped the run. |
 | `provenance_path` | text | N | Relative path of the run-level `RunProvenance` file (F0-17). `NULL` for legacy runs, which have no provenance file. |
 | `orchestrator_task_id` | varchar(255) | N | Celery task id of the orchestrator task currently driving the run. |
-| `legacy_clinical_review_status` | varchar(32) | N | `CHECK IN ('technical_only','reviewed','validated')`. Used only by the legacy `clinical-review` alias. Dropped by migration 0014. |
 | `plan_mode` | varchar(8) | no | *Migration 0013.* Default `'full'`, `CHECK IN ('full','preset','free')`. How the plan was requested: `full` = no preset and no targets (rule R0, every applicable slot; the meaning of every run created before 0013 and of legacy runs), `preset`, `free`. |
 | `preset_id` | kebab | N | *0013.* Set exactly when `plan_mode = 'preset'`: `CHECK ((plan_mode = 'preset') = (preset_id IS NOT NULL))` (`ck_pipeline_runs_preset_mode`). |
 | `preset_version` | semver | N | *0013.* The three preset columns are all null or all set (`ck_pipeline_runs_preset_all_or_none`). |
@@ -403,7 +401,6 @@ One execution attempt of a selected slot (`RunProvenance.steps[]`). A retry is a
 | `log_truncated` | boolean | no | Default `false`. |
 | `orchestrator_task_id` | varchar(255) | N | Celery task id handling this attempt. |
 | `cancel_requested_at` | timestamptz | N | Set by the orchestrator when it propagates a run-level cancellation to this attempt. Executors check it. |
-| `legacy_job_id` | uuid | N | Unique, FK `processing_jobs.id`. Back-filled rows only. Dropped by migration 0014. |
 
 Status and outcome are kept consistent by `ck_step_runs_status_outcome` (the column's own enumeration check is `ck_step_runs_outcome`). Every non-null branch also requires `outcome IS NOT NULL`, so a terminal status with a null outcome is rejected:
 
@@ -844,113 +841,21 @@ The share-link row is outside the role model: anyone holding a valid, unexpired,
 
 Phase 0 enforces only the `admin` and `researcher` columns; the API helper that replaces `require_study_access` takes the case, the user and the action, so that F1-03 adds the other columns without touching call sites.
 
-## 10. Migration from `Study` and `ProcessingJob`
+## 10. The legacy studies model (historical)
 
-### 10.1 Stages
+Before the case model, uploads were `studies` processed as `processing_jobs` by a single legacy processor (a development dummy or the FSL-based `compneuro-anatproc` anatomical preprocessing, used only for tests). It was retired in three stages:
 
-| Stage | Migration | Card | Authoritative for legacy studies | What changes |
-|---|---|---|---|---|
-| 1 | `0011_case_model` | F0-12 | `studies`, `processing_jobs` | New tables and columns (sections 4 and 6); one-time back-fill (10.3). Legacy code untouched. |
-| 1b | none | F0-15 | `studies`, `processing_jobs` | The worker's legacy task runs through the orchestrator. On start it upserts the mirror rows of its study and job with the mapping of 10.3 (same derived ids), and on every state change writes both the legacy rows and the new rows. |
-| 2 | `0012_legacy_cutover` | F0-30 (implemented by MIG-02) | new tables | Final reconciliation (10.3 re-run as an upsert); `share_links.study_id` nullable; legacy endpoints become aliases over the new tables (10.4); nothing writes `studies` or `processing_jobs` any more. |
-| 3 | `0014_drop_legacy` | first card of the release after the one that ships F0-30 | new tables | Drops `studies`, `processing_jobs`, the `study_id` columns, `cases.legacy_study_id`, `step_runs.legacy_job_id`, `pipeline_runs.legacy_clinical_review_status`; removes `original_filename` and `bids_subject_id` from `cases.legacy_attributes`; removes the alias endpoints. |
+| Stage | Migration | Card | What changed |
+|---|---|---|---|
+| 1 | `0011_case_model` | F0-12 | New tables and columns (sections 4 and 6); one-time back-fill of every study into a case (`deployment_profile = 'legacy'`) with one run (`pipeline_id = 'legacy'`), one `legacy` slot and one attempt per job, with ids derived deterministically from the study id (case id = study id). |
+| 2 | `0012_legacy_cutover` | F0-30 / MIG-02 | Final reconciliation; `/api/studies` became a deprecated alias over the new tables for one release; nothing wrote `studies` or `processing_jobs` any more. |
+| 3 | `0014_drop_legacy` | LEGACY-01 | The legacy processor, the legacy worker task, the `/api/studies` and `/api/share` endpoints and the Studies page are removed. The migration drops `studies`, `processing_jobs`, the type `studystatus`, the `study_id` columns of `audit_events`, `notifications` and `share_links`, `cases.legacy_study_id`, `step_runs.legacy_job_id` and `pipeline_runs.legacy_clinical_review_status`; removes `original_filename` and `bids_subject_id` from `cases.legacy_attributes`; and replaces the upload file name and subject label in the details of legacy `study_uploaded` audit events with `[redacted]` (section 12, decision 6). |
 
-Revision numbers are indicative: other cards may add migrations in between; only the order of these three matters. Migration 0013 (F1-18, run plans) was inserted before the removal stage, which is therefore 0014. Between stage 1 and stage 2 nothing user-facing reads the new tables for legacy studies, so mirror rows that lag behind (for example after a legacy delete) are harmless; stage 2 reconciles them.
+Migration 0015 (sign-in throttle index) shipped before stage 3, so the chain is `0012 -> 0013 -> 0015 -> 0014`; Alembic orders revisions by `down_revision` only. The 0014 downgrade recreates the dropped tables, columns and constraints **empty** (it does not restore legacy rows, removed attribute keys or redacted details); the way back with data is the restore of the backup taken before upgrading. Going below 0014 on a database that still holds legacy cases is not supported.
 
-### 10.2 Derived identifiers
+Migration 0014 deletes no case. The back-filled cases and their runs, attempts, artefacts, reports, share links and notifications remain until an administrator runs `python -m app.cli.purge_legacy_cases` ([deployment.md](deployment.md#removing-the-legacy-test-data-legacy-01)). That command identifies them by the two markers that survive 0014, `cases.deployment_profile = 'legacy'` and `pipeline_runs.pipeline_id = 'legacy'`, which `/api/v1` cannot produce, and never by the dropped columns. `/api/v1` hides legacy cases (404). The rows that legacy runs still carry (`slot = 'legacy'`, `origin = 'legacy'` artefacts, `legacy-technical` reports, the `legacy_upload` input role and the `CHECK` exceptions for them in section 4) exist only for these cases and disappear with the purge.
 
-The back-fill is idempotent because every new row's id is derived from legacy ids:
-
-- `cases.id = pipeline_runs.id = studies.id`;
-- `step_runs.id = processing_jobs.id`;
-- other rows: `uuid5(LEGACY_NS, "<study id>/<suffix>")` with `LEGACY_NS = uuid5(NAMESPACE_URL, "urn:stroke-server:legacy")` and suffixes `input`, `slot/legacy`, `artifact/technical_report`, `artifact/outputs_zip`, `report`.
-
-Running the back-fill twice produces no change (the migration test checks this). Inserts use `INSERT ... ON CONFLICT (id) DO UPDATE` in stage 2 reconciliation and `ON CONFLICT DO NOTHING` in stage 1.
-
-### 10.3 Mapping
-
-Legacy naive timestamps are converted with `AT TIME ZONE 'UTC'`. Paths are made relative to `Settings.storage_root`; if any legacy path is outside it, the migration aborts and lists the affected study ids (the operator fixes the setting or the rows and re-runs).
-
-**`studies` → `cases`**
-
-| Target | Value |
-|---|---|
-| `id`, `legacy_study_id` | `studies.id` |
-| `owner_user_id` | `owner_user_id` |
-| `subject_label` | first 12 hex characters of `id`; the migration aborts on a collision (none expected) |
-| `session_label` | `'acute'` |
-| `sex`, `age_band` | null |
-| `deployment_profile` | `'legacy'` |
-| `created_at`, `updated_at`, `deleted_at`, `keep_forever` | same columns |
-| `legacy_attributes` | `{original_filename, bids_subject_id, processor_backend, processor_name, processor_version, container_image, processing_warnings, bids_path, preproc_output_path, rendered_png_dir, output_path}` (paths made relative) |
-
-**`studies` → `input_files`** (one row): role and type `legacy_upload`; `storage_path` from `stored_path`; `sha256 = lower(checksum)` if it is 64 hex characters, else null; `size_bytes = file_size`; `uploaded_by_user_id = owner_user_id`; `created_at = studies.created_at`.
-
-**`studies` → `pipeline_runs`** (one row):
-
-| Target | Value |
-|---|---|
-| `case_id`, `created_by_user_id` | `studies.id`, `owner_user_id` |
-| `pipeline_id`, `pipeline_version`, `pipeline_sha256` | `'legacy'`, `'0.0.0'`, null |
-| `platform_version`, `artefact_types_version`, `input_set`, `seed` | `'legacy'`, `'legacy'`, `'legacy-single-file'`, 0 |
-| `status` | `uploaded`, `queued` → `queued`; `processing` → `running`; `completed` → `succeeded`; `failed` → `failed`; `canceled` → `canceled` |
-| `started_at`, `finished_at` | `processing_started_at`; `processing_finished_at`, or `updated_at` if the status is terminal and it is null |
-| `cancel_requested_at` | latest job's `cancel_requested_at` |
-| `failure_code`, `failure_message` | `'legacy_failure'` and `error_message` when `failed`; `error_message` alone when `canceled` |
-| accounting | `'user:' || owner_user_id`, `'service-account'`, null |
-| `resume_count` | number of jobs minus one, minimum 0 |
-| `legacy_clinical_review_status` | `clinical_review_status` |
-| `requested_implementations` | `{}` |
-
-**`run_inputs`**: (`studies.id`, `legacy_upload`, the input file).
-
-**`run_slots`** (one row): `slot = 'legacy'`, `position = 0`, `optional = false`, `status = 'selected'`, `implementation_id = coalesce(processor_backend, 'unknown')`, `step_name = 'legacy-' || that`, `step_version = '0.0.0'`, `image` null, `stub = (processor_backend = 'dummy')`, `chosen_by = 'deployment_default'`, `effective_parameters = {}`.
-
-**`processing_jobs` → `step_runs`** (one row per job): `attempt` = row number over the study's jobs ordered by (`queued_at`, `id`); `trigger` = `initial` for attempt 1, else `user_resume`; `status` from the job status with the same mapping as runs (`processing` → `running`, `completed` → `succeeded`), and `outcome` = `succeeded`, `failed` or `canceled` for terminal states; `executor = 'subprocess'`, `runtime = 'none'`; `queued_at`, `started_at`, `exit_code`, `cancel_requested_at` copied; `finished_at` copied, or `coalesce(started_at, queued_at)` if the status is terminal and it is null; `orchestrator_task_id = celery_task_id`; `executor_state = {"worker_name": worker_name}`; `log_path` relative; `failure_message = error_message`; `legacy_job_id = id`. Irregular cases:
-
-- a job in `queued` or `processing` that is not the study's latest job is dead (a newer job exists); it is mapped to `failed`, outcome `failed`, `failure_code = 'legacy_stale_job'`, `finished_at = coalesce(finished_at, queued_at of the next job)`;
-- a study with more than one `completed` job violates `uq_step_runs_one_success`; the migration aborts and lists the studies.
-- a job or study status outside the values listed above makes the migration abort and list the rows.
-
-**Artefacts and reports**, attached to the study's latest `completed` job (if none, the latest job; if the study has no job, nothing is created and the study id is logged):
-
-- `pdf_path` → artefact `origin = 'legacy'`, port `technical_report`, type `legacy_technical_report_pdf`, `sha256` and `size_bytes` null, `synthetic = stub`; plus a `reports` row with `template = 'legacy-technical'`, `language = 'es'`, `json_artifact_id` and `content_sha256` null.
-- `output_zip_path` → artefact port `outputs_zip`, type `legacy_outputs_zip`.
-- `rendered_png_dir` is a directory, not an artefact; it stays in `legacy_attributes`.
-
-**Dependent tables**: `audit_events.case_id`, `notifications.case_id` and `share_links.case_id` are set to `study_id`; `share_links.report_id` stays null (legacy semantics: the link serves the case's current report).
-
-Legacy files are not moved; the case store layout of ADR-0005 applies to new cases only. A CLI command (F0-17) may later fill `sha256` and `size_bytes` of legacy rows.
-
-### 10.4 Legacy endpoints as aliases (stage 2, one release)
-
-Every legacy path keeps its method, request and response schema, and returns `Deprecation: true` and `Link: <successor>; rel="successor-version"` headers. Legacy study id = case id.
-
-| Legacy endpoint | Implemented over |
-|---|---|
-| `POST /studies/upload` | Create a case (`deployment_profile` from settings), one `legacy_upload` input file, and a run of the deployment's legacy pipeline (`pipeline_id = 'legacy'`). Writes `legacy_attributes` with the upload's file name so that `StudyRead.original_filename` keeps working for this release. |
-| `GET /studies`, `GET /studies/{id}`, `/detail`, `/status` | Visible cases; fields derived from the case, its latest run and `legacy_attributes`. Status mapping: `queued` → `queued`, `running` and `awaiting_review` → `processing`, `succeeded` → `completed`, others identical. For cases created through `/api/v1`, `original_filename` is `<role><extension>` of the first input. |
-| `PATCH /studies/{id}/clinical-review` | `legacy_clinical_review_status` of the latest run. |
-| `GET /studies/{id}/download`, `/download/pdf` | PDF of the case's current report. |
-| `GET /studies/{id}/download/zip` | `legacy_outputs_zip` artefact of the latest run; 404 if the run has none. |
-| `GET /studies/{id}/logs` | Log of the latest attempt of the latest run. |
-| `POST /studies/{id}/cancel` | Cancel of the latest run (7.3). |
-| `POST /studies/{id}/retry` | Resume of the latest run (7.3). |
-| `DELETE /studies/{id}` | Case deletion. |
-| share-link endpoints, `GET /share/{token}/pdf` | `share_links` by `case_id`; served report as in section 9. |
-| `GET /admin/dashboard` | Counts from `pipeline_runs` with the status mapping above. |
-
-### 10.5 Downgrade paths
-
-| Migration | Downgrade |
-|---|---|
-| `0011` | Drops the new tables, the added columns and the role `CHECK`. Legacy tables were not modified, so no data needs restoring. Guard: if any case has `legacy_study_id IS NULL` (created by new code), the downgrade aborts unless run with `alembic -x allow_data_loss=true downgrade ...`. Tested in CI by F0-12. |
-| `0012` | (a) For cases with `legacy_study_id`, writes status, timestamps, `deleted_at`, `keep_forever`, error message, review status and current PDF and ZIP paths back to `studies`, and upserts `processing_jobs` from their `step_runs` (attempts created after the cut-over get jobs with `id = step_runs.id`). (b) For cases without a study whose runs all have `pipeline_id = 'legacy'` (uploaded through the alias), inserts `studies` and `processing_jobs` rows from the same mapping in reverse, using `legacy_attributes.original_filename`. (c) Other cases stay only in the new tables, which still exist; old code does not show them, nothing is lost. (d) Share links with `study_id IS NULL` belong to cases of (c); they are deleted (the count is logged) and `share_links.study_id` is made `NOT NULL` again. |
-| (0012, note) | Rows of `audit_events` and `notifications` keep the `case_id` (and `pipeline_run_id`) links written by 0012 and after it; the 0011 schema has these columns, and legacy code ignores them. |
-| `0013` | Drops the new columns of `pipeline_runs`, `run_slots` and `input_files` and the table `preset_settings`, and restores the old `CHECK` lists of `run_slots.reason` and `run_slots.chosen_by`. Refuses, with a message and without changing anything, when any run slot has `reason = 'not_requested'`, `chosen_by = 'preset'` or a non-null `upstream`, any input file has a non-null `origin`, or any run has `plan_mode <> 'full'` (runs, external-tool provenance and declared origins are never deleted or dropped silently by a downgrade; the way back is the restore of the backup). Preset settings are dropped, with their count logged as a warning; back-filled plan roles are derivable and are written again by a new upgrade. Tested in CI on PostgreSQL. |
-| `0014` | Irreversible: the downgrade raises. Rollback is the documented procedure of plan section 7: previous tag plus restore of the backup taken before migrating. |
-
-F0-12's migration test (on PostgreSQL) seeds the 0010 schema with studies in every status, with and without PDF and ZIP, with several jobs (including a stale active job), share links, notifications and audit events; upgrades; checks every mapping rule; runs the back-fill a second time and checks nothing changed; downgrades; and checks the legacy tables are identical to the seed.
+The detailed mapping, alias table and downgrade rules of stages 1 and 2 are in earlier revisions of this file (version control history) and in the docstrings of migrations 0011 and 0012. Section 11 keeps the decisions taken at the time; its references to the former sub-sections 10.2 to 10.5 point to that history.
 
 ## 11. Decisions taken beyond the plan
 
