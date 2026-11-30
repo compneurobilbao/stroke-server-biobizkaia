@@ -150,3 +150,14 @@ def test_compose_config_is_valid(profile_args):
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_pipeline_worker_receives_its_concurrency_and_smtp_settings(compose):
+    # The command reads ORCHESTRATOR_WORKER_CONCURRENCY inside the container, so the variable
+    # must be passed in; the run notifications need the same SMTP settings as the other services.
+    env = compose["pipeline-worker"]["environment"]
+    assert env["ORCHESTRATOR_WORKER_CONCURRENCY"] == "${ORCHESTRATOR_WORKER_CONCURRENCY:-2}"
+    assert "ORCHESTRATOR_WORKER_CONCURRENCY" in compose["pipeline-worker"]["command"]
+    for key in ("APP_PUBLIC_BASE_URL", "NOTIFICATIONS_EMAIL_ENABLED", "SMTP_HOST", "SMTP_PORT",
+                "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM_EMAIL", "SMTP_USE_TLS"):
+        assert env[key] == compose["api"]["environment"][key], key

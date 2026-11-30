@@ -200,6 +200,17 @@ services:
       DOCKER_EXECUTOR_PIDS_LIMIT: ${DOCKER_EXECUTOR_PIDS_LIMIT:-512}
       DOCKER_EXECUTOR_PULL_MISSING: ${DOCKER_EXECUTOR_PULL_MISSING:-false}
       DOCKER_EXECUTOR_ALLOW_GPUS: ${DOCKER_EXECUTOR_ALLOW_GPUS:-false}
+      # Parallel pipeline runs per pipeline-worker (Celery concurrency, read by the command below).
+      ORCHESTRATOR_WORKER_CONCURRENCY: ${ORCHESTRATOR_WORKER_CONCURRENCY:-2}
+      # Run notifications by e-mail, as for the other services.
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost}
+      NOTIFICATIONS_EMAIL_ENABLED: ${NOTIFICATIONS_EMAIL_ENABLED:-true}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@example.org}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
     depends_on:
       postgres:
         condition: service_healthy

@@ -4,6 +4,8 @@ All versions follow semantic versioning and Conventional Commits.
 
 ## Unreleased
 
+- Compose: `pipeline-worker` now receives `ORCHESTRATOR_WORKER_CONCURRENCY` (before, the value set in `.env` never reached the container, so the worker always ran 2 runs at once) and the SMTP/notification settings of the other services, so run notifications can be sent by e-mail.
+
 - REPORT-03: `research-report` 0.5.1 fixes the report of runs with a real COGNET concept-maps bundle: 0.5.0 failed (`UndefinedError` in the cognitive-profile section) when the profile had no `bundle.synthetic`, which the `cognet_profile` schema leaves optional and `cognet-stroke` writes only for synthetic bundles (CI uses synthetic ones, so CI did not see it). Absent `synthetic` now means not synthetic, and `report.json` (still 1.3) always states `cognitive_profile.bundle.synthetic`. New tests render both languages, to report.json and PDF text, from the smallest documents the input schemas accept. `stroke-lnm` 0.13.0 pins it (digest pending release, `published: false`), presets 1.11.0 for `>=0.2.0, <0.14.0`.
 
 - LICENSE: the platform repository is MIT licensed (`LICENSE`, copyright the Computational Neuroimaging Lab); `CITATION.cff` and `codemeta.json` declare it (`MIT`, `https://spdx.org/licenses/MIT`).
