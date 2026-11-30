@@ -1,0 +1,31 @@
+{
+  "@context": "https://w3id.org/codemeta/3.0",
+  "@type": "SoftwareSourceCode",
+  "name": "stroke-server",
+  "description": "A research platform that runs stroke neuroimaging pipelines (lesion quality control, normalisation to MNI152, functional and structural disconnection, cognitive profiles and research reports) on a web server and on an HPC cluster. Every processing tool is a versioned container step behind a JSON Schema contract, reference data are versioned bundles identified by content digests, and every run records its provenance (step versions, image digests, parameters, inputs, outputs and bundles), exportable as W3C PROV. Research use only, not for clinical decisions.",
+  "version": "0.1.0",
+  "codeRepository": "https://github.com/compneurobilbao/stroke-server-biobizkaia",
+  "url": "https://github.com/compneurobilbao/stroke-server-biobizkaia",
+  "issueTracker": "https://github.com/compneurobilbao/stroke-server-biobizkaia/issues",
+  "author": [
+    {
+      "@type": "Organization",
+      "name": "Computational Neuroimaging Lab"
+    }
+  ],
+  "programmingLanguage": ["Python", "TypeScript"],
+  "runtimePlatform": ["Python 3.12", "Docker", "Apptainer"],
+  "applicationCategory": "Neuroimaging",
+  "developmentStatus": "active",
+  "keywords": [
+    "stroke",
+    "neuroimaging",
+    "lesion network mapping",
+    "disconnection",
+    "provenance",
+    "W3C PROV",
+    "BIDS",
+    "reproducibility",
+    "research software"
+  ]
+}

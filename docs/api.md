@@ -206,6 +206,7 @@ All endpoints need `Authorization: Bearer <token>` (same login as the legacy API
 | `GET /runs/{id}/steps` | The step timeline alone. |
 | `GET /runs/{id}/steps/{step_run_id}/log` | Last `tail_bytes` of an attempt log (`X-Log-Truncated`). |
 | `GET /runs/{id}/provenance` | The run provenance record. |
+| `GET /runs/{id}/provenance/prov` | The same record as W3C PROV (PROV-O) in JSON-LD (`application/ld+json`), sent as the file `run-<id>.prov.jsonld`; bundle entities add the title, SPDX licence and citation of the registered bundle. Same access rule as the record; 404 `provenance_not_available` before the record exists. Mapping: [provenance.md](provenance.md). |
 | `GET /runs/{id}/artifacts`, `GET .../artifacts/{artifact_id}/download` | Artefacts of the run. |
 | `GET /runs/{id}/reports`, `GET .../reports/{report_id}/pdf` | Reports of the run. |
 | `POST /runs/{id}/cancel` | 200 when canceled, 202 while a running run is asked to stop; idempotent; 409 `run_not_active` for a finished run. |

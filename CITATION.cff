@@ -1,0 +1,34 @@
+# Citation metadata of the platform (Citation File Format 1.2.0). The version is the
+# platform version of backend/app/main.py and frontend/package.json; tests/test_citation_metadata.py
+# checks both files against tests/schemas/ and against that version. The repository declares
+# no licence yet (docs/fair.md), so no `license` field is given.
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it using the metadata from this file, together with
+  the step implementations and reference bundles listed in the provenance of your runs
+  (docs/fair.md).
+type: software
+title: "stroke-server: a research platform for stroke neuroimaging pipelines with full provenance"
+abstract: >-
+  stroke-server is a research platform that runs stroke neuroimaging pipelines (lesion
+  quality control, normalisation to MNI152, functional and structural disconnection,
+  cognitive profiles and research reports) on a web server and on an HPC cluster. Every
+  processing tool is a versioned container step behind a JSON Schema contract, reference
+  data are versioned bundles identified by content digests, and every run records its
+  provenance (step versions, image digests, parameters, inputs, outputs and bundles),
+  exportable as W3C PROV. Research use only, not for clinical decisions.
+authors:
+  - name: Computational Neuroimaging Lab
+repository-code: "https://github.com/compneurobilbao/stroke-server-biobizkaia"
+url: "https://github.com/compneurobilbao/stroke-server-biobizkaia"
+version: 0.1.0
+keywords:
+  - stroke
+  - neuroimaging
+  - lesion network mapping
+  - disconnection
+  - provenance
+  - W3C PROV
+  - BIDS
+  - reproducibility
+  - research software
