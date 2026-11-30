@@ -8,7 +8,7 @@
 contract_version: "1.0"
 kind: Pipeline
 id: stroke-lnm
-version: 0.11.0
+version: 0.12.0
 title: Lesion network mapping v0
 description: >-
   Lesion intake and QC, normalisation of CT lesions to MNI152 (skipped when an MNI mask is
@@ -55,6 +55,8 @@ description: >-
   Version 0.11.0: the report slot pins research-report 0.5.0, which states on the first page that
   the input lesion is a synthetic example (reserved origin stroke-server-example in the run
   record) and is otherwise unchanged. Wiring, ports and parameters are unchanged.
+  Version 0.12.0: cognet-stroke-concept-maps pins cognet-concept-maps 1.1.0, built from the
+  author's workflow outputs (COGNET-STROKE 64678b11). Nothing else changes.
 
 inputs:
   - name: ct
@@ -202,7 +204,7 @@ slots:
           step: {name: cognet-stroke, version: 1.1.0}
           image: docker.io/compneurobilbaolab/step-cognet-stroke@sha256:c6cf1186311ea65237d8235a95e9a02c314acba44e03f23844b472592cc88d42
           bundles:
-            concept_maps: {id: cognet-concept-maps, version: 1.0.0}
+            concept_maps: {id: cognet-concept-maps, version: 1.1.0}
 
   - name: report
     title: Research report

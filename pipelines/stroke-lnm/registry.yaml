@@ -14,7 +14,7 @@
 # those digests at run time (`registry.py materialize`) without touching this file. Nothing
 # is ever pulled while a digest is a placeholder.
 registry_version: 1
-pipeline: {id: stroke-lnm, version: 0.11.0}
+pipeline: {id: stroke-lnm, version: 0.12.0}
 # false while research-report 0.5.0 waits for its release: release-steps publishes it, then
 # `registry.py pin` writes its digest and sets this back to true.
 published: true
@@ -225,8 +225,8 @@ implementations:
         dockerfile: steps/cognet-stroke/Dockerfile
         upstream: {repository: compneurobilbao/COGNET-STROKE, commit: 64678b11ccc3ceb28d68add68c36336fa5bd2124}
     # The same step image, pinned in pipeline.yaml to the COGNET-STROKE concept maps bundle
-    # (cognet-concept-maps 1.0.0, installed on the deployment). The entry above stays for CI,
-    # which registers synthetic concept maps.
+    # (cognet-concept-maps 1.1.0 since stroke-lnm 0.12.0, installed on the deployment). The
+    # entry above stays for CI, which registers synthetic concept maps.
     cognet-stroke-concept-maps:
       <<: *cognet_stroke
       title: COGNET-STROKE · concept maps
