@@ -63,6 +63,9 @@ PUBLISHED = {
     "flnm-fast@3.0.0": "docker.io/compneurobilbaolab/step-flnm-fast@sha256:368df2c450b30f02d43d30bdf8ec9750bcf43f6b208731dde64d30bbf3c5efb0",
     "lesion-qc@1.0.0": "docker.io/compneurobilbaolab/step-lesion-qc@sha256:c23607186e6c771164ca6f0b8dcdd0509ec895344602cb60d9c4b0d841dcaf32",
     "research-report@0.4.0": "docker.io/compneurobilbaolab/step-research-report@sha256:1f700ac224d4bd2e58a0c77201573bbe8d4ad7d6607cd6c271ae6be1796ff537",
+    "lnm-tracts@1.1.0": "docker.io/compneurobilbaolab/step-lnm-tracts@sha256:626754f10150ea63382e48aa481ad784ec789530160135821d854a3639a28941",
+    "research-report@0.5.0": "docker.io/compneurobilbaolab/step-research-report@sha256:291d2526343726654d1c5336420db6b5ea8b18e4ece35097f55ef063dec5dd1f",
+    "research-report@0.5.1": "docker.io/compneurobilbaolab/step-research-report@sha256:426a6e1dfd7a78f91f4e8455778219daae2869a170f5ae426b6becb2183faff6",
 }
 # Step versions added by a later change than the release runs above: placeholder digest (and
 # `published: false`) until released and pinned with `registry.py pin`; any real digest after.
@@ -72,7 +75,7 @@ PUBLISHED = {
 # image stays on Docker Hub.
 # REPORT-03: research-report 0.5.1 (optional fields of the inputs read with their schema
 # defaults); the 0.5.0 image stays on Docker Hub.
-PENDING_RELEASE = {"lnm-tracts@1.1.0", "research-report@0.5.0", "research-report@0.5.1"}
+PENDING_RELEASE: set[str] = set()  # all pinned (lnm-tracts 1.1.0, research-report 0.5.0 and 0.5.1)
 
 
 @pytest.fixture(scope="module")

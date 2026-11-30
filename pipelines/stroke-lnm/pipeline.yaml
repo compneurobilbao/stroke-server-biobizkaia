@@ -228,10 +228,10 @@ slots:
       allowed:
         - id: research-report
           step: {name: research-report, version: 0.5.1}
-          image: docker.io/compneurobilbaolab/step-research-report@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-research-report@sha256:426a6e1dfd7a78f91f4e8455778219daae2869a170f5ae426b6becb2183faff6
         # Configured variant of the same image: the report text in Spanish.
         - id: research-report-es
           step: {name: research-report, version: 0.5.1}
-          image: docker.io/compneurobilbaolab/step-research-report@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-research-report@sha256:426a6e1dfd7a78f91f4e8455778219daae2869a170f5ae426b6becb2183faff6
           parameters:
             language: es
