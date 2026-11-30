@@ -112,7 +112,11 @@
             "status": {"const": "available"},
             "profile_version": {"type": "string"},
             "method": {"type": "object"},
-            "bundle": {"type": "object"},
+            "bundle": {
+              "description": "The concept-map bundle of the COGNET profile. synthetic is always stated (since research-report 0.5.1): false when the profile omits it.",
+              "type": "object", "required": ["id", "version", "content_digest", "synthetic"],
+              "properties": {"synthetic": {"type": "boolean"}}
+            },
             "n_concepts": {"type": "integer", "minimum": 1},
             "domains": {"type": "array", "minItems": 1, "items": {"type": "object"}},
             "significant_concepts": {"type": "array", "items": {"type": "object"}},

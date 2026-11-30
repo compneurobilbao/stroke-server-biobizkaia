@@ -1,7 +1,7 @@
 contract_version: "1.2"
 kind: Step
 name: research-report
-version: 0.5.0
+version: 0.5.1
 title: Research report
 description: >-
   Builds the research report of a run from the artefacts and JSON outputs of the previous
@@ -28,7 +28,12 @@ description: >-
   the reserved origin of a synthetic example input of the platform (external tool
   stroke-server-example): "Example input: synthetic lesion, not patient data" (report 1.3, note
   synthetic_example_input); a run without such an input has the same content as 0.4.0 apart from
-  the version fields. The figures use nilearn on its bundled MNI152 template (or on
+  the version fields. Version 0.5.1 reads every field that the input schemas leave optional with
+  its schema default: a COGNET profile without bundle.synthetic (written by COGNET-STROKE for a
+  bundle that is not synthetic) gives a report whose bundle is stated as not synthetic, where
+  0.5.0 failed; report.json always carries cognitive_profile.bundle.synthetic. Inputs that 0.5.0
+  accepted give the same content apart from the version fields. The figures use nilearn on its
+  bundled MNI152 template (or on
   the optional ct_mni image when it is provided).
 provides: report
 image:

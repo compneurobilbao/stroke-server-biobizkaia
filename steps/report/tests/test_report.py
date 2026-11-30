@@ -12,6 +12,7 @@ libraries (Pango) are missing; CI has them.
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import os
@@ -42,6 +43,7 @@ from research_report_step import canonical, model, render  # noqa: E402
 from research_report_step import run as step_run  # noqa: E402
 
 from stroke_step_sdk import EXIT_OK, EXIT_REJECTED, reftest, run_step  # noqa: E402
+from stroke_step_sdk import contracts as sdk_contracts  # noqa: E402
 
 MANIFEST = STEP_DIR / "step.yaml"
 GOLDEN = STEP_DIR / "tests" / "golden"
@@ -208,7 +210,7 @@ def test_report_json_golden_without_tract_table_en(tmp_path, reference, no_pdf):
         "cognitive_profile": "available",
     }
     assert doc["tract_disconnection"] == {"status": "absent"}
-    assert doc["generator"] == {"step": "research-report", "version": "0.5.0"}
+    assert doc["generator"] == {"step": "research-report", "version": "0.5.1"}
     absent = [i["port"] for i in doc["inputs"] if not i["present"]]
     assert absent == ["ct_mni", "tract_disconnection"]
 
@@ -245,7 +247,7 @@ def test_record_without_plan_gives_the_content_of_report_1_0(tmp_path, reference
     assert staged.run() == EXIT_OK
     doc = json.loads(staged.json_bytes())
     _assert_no_plan_keys(doc)
-    assert doc["report_version"] == "1.3" and doc["generator"]["version"] == "0.5.0"
+    assert doc["report_version"] == "1.3" and doc["generator"]["version"] == "0.5.1"
     assert set(doc) == {
         "kind", "report_version", "language", "research_use_only", "research_use_statement",
         "generator", "sections", "notes", "lesion", "functional_disconnection",
@@ -827,3 +829,167 @@ def test_section_slots_are_slots_of_the_stroke_lnm_pipeline():
     )
     names = {slot["name"] for slot in pipeline["slots"]}
     assert set(model.SECTION_SLOTS.values()) <= names
+
+
+# --- optional fields of the input schemas (REPORT-03) -----------------------------------------
+#
+# Every input the report reads may omit what its schema leaves optional. The templates use
+# StrictUndefined, so an optional field read without a default fails the run; research-report
+# 0.5.0 did that with cognet_profile bundle.synthetic, which COGNET-STROKE writes only for a
+# synthetic bundle. These tests build the smallest documents the schemas accept and render them.
+
+CONTRACT_SCHEMAS = REPO / "contracts" / "schemas" / "v1"
+RUN_RECORDS = ("run_provenance.json", PRESET_RUN, CUSTOM_RUN, EXTERNAL_RUN)
+SYNTHETIC_MARK = {"en": "(synthetic)", "es": "(sintético)"}
+
+
+def _validate_module():
+    """contracts/validate.py, loaded by the SDK (its schema registry resolves cross-file refs)."""
+    return sdk_contracts.validator()
+
+
+def _cognet_validator() -> Draft202012Validator:
+    return Draft202012Validator(
+        json.loads((CONTRACT_SCHEMAS / "cognet-profile.schema.json").read_text(encoding="utf-8"))
+    )
+
+
+def _minimal(doc, validator, keep_containers: bool = False) -> dict:
+    """``doc`` without every object member whose removal keeps it valid under ``validator``
+    (greedy, outermost members first), so only what the schema requires is left. With
+    ``keep_containers`` optional objects and arrays stay and only their own optional members
+    go (an optional block present with nothing optional in it)."""
+    doc = copy.deepcopy(doc)
+    assert validator.is_valid(doc)
+
+    def strip(node):
+        if isinstance(node, dict):
+            for key in list(node):
+                if keep_containers and isinstance(node[key], (dict, list)) and node[key]:
+                    strip(node[key])
+                    continue
+                value = node.pop(key)
+                if validator.is_valid(doc):
+                    continue
+                node[key] = value
+                strip(value)
+        elif isinstance(node, list):
+            for item in node:
+                strip(item)
+
+    strip(doc)
+    return doc
+
+
+def _minimal_lesion_qc(reference: Path) -> dict:
+    """The lesion QC document with only the fields the report requires (it has no schema)."""
+    doc = json.loads((reference / FILES["lesion_qc"]).read_text(encoding="utf-8"))
+    out = {k: doc[k] for k in model.LESION_QC_REQUIRED}
+    out.update(
+        hemisphere={"label": doc["hemisphere"]["label"]},
+        components={"count": doc["components"]["count"]},
+        bounding_box={},
+        grid={},
+        warnings=[],
+    )
+    return out
+
+
+def _stage_minimal(staged: Staged, reference: Path, record: str, keep_containers=False) -> dict:
+    """Stage the minimal cognet profile, run record and lesion QC; return the profile."""
+    profile = _minimal(make_reference.cognet_profile(), _cognet_validator(), keep_containers)
+    (staged.in_dir / "cognet_profile.json").write_text(json.dumps(profile), encoding="utf-8")
+    run_doc = json.loads((DATA / record).read_text(encoding="utf-8"))
+    run_doc = _minimal(run_doc, _validate_module().validator_for("provenance"), keep_containers)
+    (staged.in_dir / "run_provenance.json").write_text(json.dumps(run_doc), encoding="utf-8")
+    (staged.in_dir / "lesion_qc.json").write_text(
+        json.dumps(_minimal_lesion_qc(reference)), encoding="utf-8"
+    )
+    return profile
+
+
+def test_minimal_documents_drop_the_optional_fields():
+    profile = _minimal(make_reference.cognet_profile(), _cognet_validator())
+    assert set(profile["bundle"]) == {"id", "version", "content_digest"}
+    assert "excluded_parcels" not in profile
+    record = json.loads((DATA / EXTERNAL_RUN).read_text(encoding="utf-8"))
+    validator = _validate_module().validator_for("provenance")
+    run_doc = _minimal(record, validator)
+    assert "plan" not in run_doc and "accounting" not in run_doc
+    assert all("origin" not in i for i in run_doc["inputs"])
+    assert all("plan_role" not in s and "bundles" not in s for s in run_doc["slots"])
+    assert all("upstream" not in (s.get("implementation") or {}) for s in run_doc["slots"])
+    # optional blocks kept, their optional members dropped
+    run_doc = _minimal(record, validator, keep_containers=True)
+    assert "plan" in run_doc and any("origin" in i for i in run_doc["inputs"])
+    upstreams = [s["implementation"]["upstream"] for s in run_doc["slots"]
+                 if (s.get("implementation") or {}).get("upstream")]  # fmt: skip
+    assert upstreams and all("citation" not in u for u in upstreams)
+
+
+@pytest.mark.parametrize("language", ["en", "es"])
+@pytest.mark.parametrize("keep_containers", [False, True], ids=["blocks-absent", "blocks-bare"])
+@pytest.mark.parametrize("record", RUN_RECORDS)
+def test_report_renders_the_minimal_valid_inputs(
+    tmp_path, reference, no_pdf, record, keep_containers, language
+):
+    """Every port staged with the smallest document its schema accepts (optional blocks absent,
+    or present without their optional members): the run succeeds in both languages (the HTML
+    is rendered with StrictUndefined before the PDF writer)."""
+    staged = Staged(tmp_path, reference, language=language)
+    _stage_minimal(staged, reference, record, keep_containers)
+    assert staged.run() == EXIT_OK, staged.error()
+    doc = json.loads(staged.json_bytes())
+    SCHEMA.validate(doc)
+    assert doc["sections"]["cognitive_profile"] == "available"
+    assert doc["cognitive_profile"]["bundle"]["synthetic"] is False
+    assert "synthetic_reference_data" not in doc["notes"]
+
+
+def test_profile_without_synthetic_flag_reports_a_bundle_that_is_not_synthetic(
+    tmp_path, reference, no_pdf
+):
+    """Absent ``bundle.synthetic`` (a real bundle) gives the report of ``synthetic: false``."""
+    docs = {}
+    for name, synthetic in (("absent", None), ("false", False)):
+        (tmp_path / name).mkdir()
+        staged = Staged(tmp_path / name, reference)
+        profile = make_reference.cognet_profile()
+        del profile["bundle"]["synthetic"]
+        if synthetic is not None:
+            profile["bundle"]["synthetic"] = synthetic
+        (staged.in_dir / "cognet_profile.json").write_text(json.dumps(profile), encoding="utf-8")
+        assert staged.run() == EXIT_OK
+        docs[name] = json.loads(staged.json_bytes())
+    absent, explicit = docs["absent"], docs["false"]
+    SCHEMA.validate(absent)
+    assert absent["cognitive_profile"]["bundle"] == {
+        "id": "toy-concept-maps",
+        "version": "1.0.0",
+        "content_digest": "sha256:" + "ab12" * 16,
+        "synthetic": False,
+    }
+    assert "synthetic_reference_data" not in absent["notes"]
+    # the staged profile file differs (its digest is in the inputs), nothing else does
+    assert {k: v for k, v in absent.items() if k != "inputs"} == {
+        k: v for k, v in explicit.items() if k != "inputs"
+    }
+
+
+@needs_pdf
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_pdf_of_the_minimal_valid_inputs(tmp_path, reference, language):
+    """PDF of a real-bundle profile (no ``bundle.synthetic``) and a minimal 1.2 run record."""
+    staged = Staged(tmp_path, reference, language=language)
+    profile = _stage_minimal(staged, reference, EXTERNAL_RUN, keep_containers=True)
+    assert staged.run() == EXIT_OK
+    pdf = staged.out_dir / "report_pdf.pdf"
+    if ACTUAL:
+        Path(ACTUAL).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pdf, Path(ACTUAL) / f"report_minimal_inputs_{language}.pdf")
+    assert report_pdftext.pages_without_banner(pdf, language) == []
+    flat = report_pdftext.squash("".join(report_pdftext.page_texts(pdf)))
+    bundle = profile["bundle"]
+    assert report_pdftext.squash(f"{bundle['id']} {bundle['version']}") in flat
+    assert bundle["content_digest"] in flat
+    assert report_pdftext.squash(f"{bundle['version']} {SYNTHETIC_MARK[language]}") not in flat
