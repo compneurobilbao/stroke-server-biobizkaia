@@ -43,7 +43,7 @@ from orchestrator.planning import (  # noqa: E402
 
 PRESETS = ["full", "mni-mask-analysis", "ct-normalisation", "lesion-qc-report"]
 CT, MNI = "ct-and-native-mask", "mni-mask"
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 MINIMUM_SLOTS = {
     "lesion-intake",
     "functional-disconnection",
@@ -205,7 +205,7 @@ def test_deployment_entries_pin_the_lab_bundles_and_ci_entries_stay_unpinned(doc
         "space_transform": {"id": "xfm-nlin6asym-to-nlin2009aasym", "version": "1.0.0"},
     }
     assert cognet["cognet-stroke-concept-maps"]["bundles"] == {
-        "concept_maps": {"id": "cognet-concept-maps", "version": "1.0.0"}
+        "concept_maps": {"id": "cognet-concept-maps", "version": "1.1.0"}
     }
     # CI keeps the unpinned entries, so it resolves the synthetic bundles it registers.
     assert "bundles" not in tracts["lnm-tracts"] and "bundles" not in cognet["cognet-stroke"]
