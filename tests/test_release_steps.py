@@ -343,7 +343,7 @@ def test_summary_marks_dry_runs():
 # were pinned from release run 45628376765.
 # REPORT-02: research-report 0.5.0 (synthetic example input stated on the first page).
 # REPORT-03: research-report 0.5.1 (optional fields of the inputs read with their schema defaults).
-UNRELEASED = {"lnm-tracts@1.1.0", "research-report@0.5.0", "research-report@0.5.1"}
+UNRELEASED: set[str] = set()  # all pinned (lnm-tracts 1.1.0, research-report 0.5.0 and 0.5.1)
 
 
 def test_committed_registry_has_real_digests_except_unreleased_steps():
