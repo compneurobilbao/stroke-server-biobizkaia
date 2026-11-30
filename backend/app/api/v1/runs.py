@@ -1,4 +1,5 @@
-"""Runs: create, status, step timeline and logs, provenance, artefacts, cancel, resume.
+"""Runs: create, status, step timeline and logs, provenance (also as W3C PROV), artefacts,
+cancel, resume.
 
 Run creation and the two actions call the orchestrator package inside the request
 transaction (``orchestrator.resolution.create_run``, ``orchestrator.actions``), commit,
@@ -42,6 +43,7 @@ from app.models.artifact import Artifact, Report
 from app.models.audit_event import AuditEvent
 from app.models.case import InputFile
 from app.models.pipeline_run import ACTIVE_STATUSES, PipelineRun, RunSlot, StepRun
+from app.models.reference_bundle import ReferenceBundle
 from app.models.user import User
 from app.schemas.api_v1 import (
     ArtifactV1Read,
@@ -54,6 +56,8 @@ from app.schemas.api_v1 import (
 )
 from app.schemas.run import PipelineRunRead
 from app.services.auth import client_ip, get_current_user
+from app.services.prov_export import MEDIA_TYPE as PROV_MEDIA_TYPE
+from app.services.prov_export import run_to_prov
 from orchestrator.actions import ActionRefused, cancel_run, resume_run
 from orchestrator.executors.base import Accounting
 from orchestrator.planning import PresetRef, TargetRequest, reason_dict
@@ -369,6 +373,10 @@ def get_provenance(
     settings: Settings = Depends(get_settings),
 ) -> JSONResponse:
     run, _case = load_run(db, run_id, current_user, "run.read")
+    return JSONResponse(_run_record(settings, run))
+
+
+def _run_record(settings: Settings, run: PipelineRun) -> dict:
     path = (
         case_file(storage_for(settings), run.case_id, run.provenance_path)
         if run.provenance_path
@@ -376,7 +384,55 @@ def get_provenance(
     )
     if path is None:
         raise v1_error(404, "provenance_not_available", "No provenance record yet")
-    return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _bundle_info(db: Session, record: dict) -> dict[tuple[str, str], dict]:
+    """Title, licence and citation of the registered bundles the record names."""
+    keys = {
+        (b["id"], b["version"])
+        for s in record.get("slots", [])
+        for b in s.get("bundles") or []
+    }
+    if not keys:
+        return {}
+    rows = db.scalars(
+        select(ReferenceBundle).where(
+            ReferenceBundle.bundle_id.in_({bundle_id for bundle_id, _ in keys})
+        )
+    )
+    return {
+        (r.bundle_id, r.version): {
+            "title": r.title,
+            "licence_spdx": r.licence_spdx,
+            "citation": r.citation,
+        }
+        for r in rows
+        if (r.bundle_id, r.version) in keys
+    }
+
+
+@router.get(
+    "/runs/{run_id}/provenance/prov",
+    responses={200: {"content": {PROV_MEDIA_TYPE: {}}}},
+)
+def get_provenance_prov(
+    run_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> JSONResponse:
+    """The run provenance record as W3C PROV (PROV-O) in JSON-LD, sent as a file
+    (docs/provenance.md). Same access rule as ``GET /runs/{id}/provenance``."""
+    run, _case = load_run(db, run_id, current_user, "run.read")
+    record = _run_record(settings, run)
+    return JSONResponse(
+        run_to_prov(record, _bundle_info(db, record)),
+        media_type=PROV_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="run-{run.id}.prov.jsonld"'
+        },
+    )
 
 
 # ------------------------------------------------------------- artefacts, reports

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:stroke-server:schema:codemeta-subset",
+  "title": "CodeMeta 3.0 document, subset used by this repository",
+  "description": "Offline check of codemeta.json: the CodeMeta 3.0 context, the SoftwareSourceCode type and the properties this repository uses. Unknown keys are refused so a typo is caught. Authors are organisations only (no person names).",
+  "type": "object",
+  "required": ["@context", "@type", "name", "description", "version", "codeRepository", "author"],
+  "additionalProperties": false,
+  "properties": {
+    "@context": {"const": "https://w3id.org/codemeta/3.0"},
+    "@type": {"const": "SoftwareSourceCode"},
+    "name": {"type": "string", "minLength": 1},
+    "description": {"type": "string", "minLength": 1},
+    "version": {"type": "string", "pattern": "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$"},
+    "codeRepository": {"type": "string", "pattern": "^https://"},
+    "url": {"type": "string", "pattern": "^https://"},
+    "issueTracker": {"type": "string", "pattern": "^https://"},
+    "license": {"type": "string", "pattern": "^https://spdx.org/licenses/"},
+    "identifier": {"type": "string"},
+    "author": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["@type", "name"],
+        "additionalProperties": false,
+        "properties": {
+          "@type": {"const": "Organization"},
+          "name": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "programmingLanguage": {"type": "array", "items": {"type": "string"}},
+    "runtimePlatform": {"type": "array", "items": {"type": "string"}},
+    "applicationCategory": {"type": "string"},
+    "developmentStatus": {"type": "string"},
+    "keywords": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+  }
+}

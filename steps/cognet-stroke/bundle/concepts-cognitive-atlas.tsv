@@ -1,0 +1,23 @@
+concept	cognitive_atlas_id	cognitive_atlas_name	match	note
+motor			none	No Cognitive Atlas concept named 'motor'; candidates for review: motor control (trm_4a3fd79d0a972), movement (trm_4a3fd79d0a9c4)
+eye_movements			none	No concept named 'eye movements'; candidate for review: saccadic eye movement (trm_aFgzEYVgvyimF)
+motion_perception			none	No concept named 'motion perception'; nearest is apparent motion (trm_4a3fd79d09855), a narrower concept
+visual_perception	trm_4a3fd79d0b4b5	visual perception	exact_name	
+auditory_perception	trm_4a3fd79d09ab2	auditory perception	exact_name	
+tactile_perception			none	No concept named 'tactile perception'; candidate for review: somatosensation (trm_4a3fd79d0b160)
+pain	trm_4b65259eeee34	pain	exact_name	
+action	trm_4a3fd79d09735	action	exact_name	
+facial_perception			none	No concept named 'facial perception'; candidate for review: face perception (trm_4a3fd79d0a300)
+multisensory_integration	trm_4e31ced566649	multisensory integration	exact_name	
+attention	trm_4a3fd79d09902	attention	exact_name	
+working_memory	trm_4a3fd79d0b5a7	working memory	exact_name	
+inhibition	trm_4a3fd79d0a613	inhibition	exact_name	
+memory	trm_4a3fd79d0a891	memory	exact_name	
+language	trm_4a3fd79d0a769	language	exact_name	
+numerical_cognition	trm_LDtOOxfCrEImf	numerical cognition	exact_name	
+cognitive_control	trm_4aae62e4ad209	cognitive control	exact_name	
+imagery	trm_4a3fd79d0a510	imagery	exact_name	
+social_cognition	trm_4a3fd79d0b13d	social cognition	exact_name	
+emotion	trm_4a3fd79d0a17f	emotion	exact_name	
+decision_making	trm_4a3fd79d0a038	decision making	exact_name	
+reward_processing	trm_4b6525253c63f	reward processing	exact_name	

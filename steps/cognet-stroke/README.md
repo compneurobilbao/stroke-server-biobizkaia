@@ -83,6 +83,30 @@ workflow outputs (concept maps and null-map cache) with [`bundle/build_bundle.py
 and therefore the parcel count come from the bundle (the author now uses `firsT_2566`, 2566
 parcels); the step fixes none.
 
+### Cognitive Atlas identifiers (optional, not read by the step)
+
+[`bundle/concepts-cognitive-atlas.tsv`](bundle/concepts-cognitive-atlas.tsv) maps the 22
+concepts of [`bundle/concepts.tsv`](bundle/concepts.tsv) (labels of Neurosynth LDA topics) to
+[Cognitive Atlas](https://www.cognitiveatlas.org/) concept identifiers (`trm_...`). Columns:
+`concept`, `cognitive_atlas_id`, `cognitive_atlas_name`, `match`, `note`.
+
+- A concept is mapped only when the Cognitive Atlas has a concept with exactly the same name
+  (underscores read as spaces; `match: exact_name`). Identifiers and names were checked against
+  the public Cognitive Atlas API (`/api/v-alpha/concept`, 918 concepts) on 2026-11-30.
+- 17 concepts are mapped. 5 are left unmapped (`match: none`): `motor`, `eye_movements`,
+  `motion_perception`, `tactile_perception` and `facial_perception` have no concept of that name;
+  the `note` column names the nearest Cognitive Atlas concepts as candidates for a reviewer, which
+  are not used as a mapping because a topic label and a concept with another name need not mean
+  the same thing.
+- An exact name match says the labels agree, not that the LDA topic measures the concept as the
+  Cognitive Atlas defines it.
+
+The step image, its outputs and the `concept-maps` bundle layout are unchanged: `concepts.tsv` in
+the bundle keeps exactly two columns. `tests/test_cognitive_atlas_mapping.py` (repository root)
+checks that the table lists every concept in order and only maps by exact name. Using the
+identifiers in the COGNET profile or the report (for example a `cognitive_atlas_id` per concept)
+needs a new step version and is a follow-up.
+
 ## Tests and CI
 
 - `tests/test_cognet_stroke.py`: the reference case against an independent naive implementation;

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:stroke-server:schema:citation-cff-1.2.0-subset",
+  "title": "Citation File Format 1.2.0, subset used by this repository",
+  "description": "Offline check of CITATION.cff: the required keys and the types of the keys this repository uses, following the CFF 1.2.0 schema. Unknown keys are refused so a typo is caught; extend the subset when a new CFF key is needed. Authors are entities only (no person names).",
+  "type": "object",
+  "required": ["cff-version", "message", "title", "authors"],
+  "additionalProperties": false,
+  "properties": {
+    "cff-version": {"const": "1.2.0"},
+    "message": {"type": "string", "minLength": 1},
+    "type": {"enum": ["software", "dataset"]},
+    "title": {"type": "string", "minLength": 1},
+    "abstract": {"type": "string", "minLength": 1},
+    "authors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "website": {"type": "string", "format": "uri"}
+        }
+      }
+    },
+    "repository-code": {"type": "string", "pattern": "^https://"},
+    "url": {"type": "string", "pattern": "^https://"},
+    "version": {"type": "string", "pattern": "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$"},
+    "license": {"type": "string", "minLength": 1},
+    "date-released": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "doi": {"type": "string", "pattern": "^10[.][0-9]{4,9}/[^ ]+$"},
+    "keywords": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+  }
+}
