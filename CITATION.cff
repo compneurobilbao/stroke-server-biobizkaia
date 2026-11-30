@@ -1,7 +1,6 @@
 # Citation metadata of the platform (Citation File Format 1.2.0). The version is the
 # platform version of backend/app/main.py and frontend/package.json; tests/test_citation_metadata.py
-# checks both files against tests/schemas/ and against that version. The repository declares
-# no licence yet (docs/fair.md), so no `license` field is given.
+# checks both files against tests/schemas/ and against that version. Licence: MIT (LICENSE).
 cff-version: 1.2.0
 message: >-
   If you use this software, please cite it using the metadata from this file, together with
@@ -22,6 +21,7 @@ authors:
 repository-code: "https://github.com/compneurobilbao/stroke-server-biobizkaia"
 url: "https://github.com/compneurobilbao/stroke-server-biobizkaia"
 version: 0.1.0
+license: MIT
 keywords:
   - stroke
   - neuroimaging
