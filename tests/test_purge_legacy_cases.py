@@ -136,6 +136,7 @@ def test_yes_deletes_legacy_rows_and_files_and_keeps_v1_cases(db, storage, world
     assert report["dry_run"] is False
     assert report["counts"]["cases"] == 3
     assert report["case_directories_removed"] == 3
+    assert report["directory_failures"] == []
     db.expire_all()
     legacy_ids = [rows.case_id for rows in legacy]
     legacy_runs = [rows.run_id for rows in legacy]
@@ -213,7 +214,9 @@ def test_purge_is_idempotent(db, storage, world):
 
     assert again["case_ids"] == []
     assert set(again["counts"].values()) == {0}
-    assert "case_directories_removed" not in again
+    assert again["leftover_directories"] == []
+    assert again["case_directories_removed"] == 0
+    assert again["directory_failures"] == []
     db.expire_all()
     assert counts(db) == before
     assert (
@@ -239,17 +242,61 @@ def test_a_case_with_a_legacy_run_is_legacy_whatever_its_profile(db, storage, wo
     assert not {rows.case_id for rows in v1} & set(ids)
 
 
-def test_file_failure_rolls_back_and_keeps_the_marker(db, storage, world, monkeypatch):
-    legacy, _ = world
+def test_a_failing_directory_does_not_stop_the_others_and_a_rerun_cleans_it(
+    db, storage, world, monkeypatch
+):
+    legacy, v1 = world
+    stuck = legacy[1].case_id
+    real_remove = storage.remove_case_store
 
-    def boom(case_id):
-        raise OSError("disk error")
+    def flaky(case_id):
+        if case_id == stuck:
+            raise OSError("disk error")
+        return real_remove(case_id)
 
-    monkeypatch.setattr(storage, "remove_case_store", boom)
-    with pytest.raises(OSError):
-        cli.purge_legacy_cases(db, storage, execute=True)
+    monkeypatch.setattr(storage, "remove_case_store", flaky)
+    report = cli.purge_legacy_cases(db, storage, execute=True)
+
+    # rows are committed, the other directories are gone, the failure is reported
+    assert report["case_directories_removed"] == 2
+    assert report["directory_failures"] == [
+        {"case_id": str(stuck), "error": "disk error"}
+    ]
     db.expire_all()
-    assert sorted(cli.legacy_case_ids(db)) == sorted(rows.case_id for rows in legacy)
+    assert cli.legacy_case_ids(db) == []
+    assert legacy[1].case_dir.exists()
+    assert not legacy[0].case_dir.exists() and not legacy[2].case_dir.exists()
+    assert all(rows.case_dir.exists() for rows in v1)
+
+    # the purge audit event is the marker of the leftover directory
+    dry = cli.purge_legacy_cases(db, storage, execute=False)
+    assert dry["case_ids"] == [] and dry["leftover_directories"] == [str(stuck)]
+    assert legacy[1].case_dir.exists()
+
+    monkeypatch.setattr(storage, "remove_case_store", real_remove)
+    again = cli.purge_legacy_cases(db, storage, execute=True)
+    assert again["case_directories_removed"] == 1
+    assert again["directory_failures"] == []
+    assert not legacy[1].case_dir.exists()
+    assert all(rows.case_dir.exists() for rows in v1)
+    assert cli.purge_legacy_cases(db, storage, execute=False)[
+        "leftover_directories"
+    ] == []
+
+
+def test_main_exits_non_zero_when_a_directory_failed(monkeypatch, capsys, tmp_path):
+    def fake(db, storage, *, execute):
+        return {
+            "dry_run": False,
+            "counts": {"cases": 1},
+            "case_ids": ["x"],
+            "directory_failures": [{"case_id": "x", "error": "disk error"}],
+        }
+
+    monkeypatch.setattr(cli, "purge_legacy_cases", fake)
+    monkeypatch.setenv("STORAGE_ROOT", str(tmp_path))
+    assert cli.main(["--yes"]) == 1
+    assert json.loads(capsys.readouterr().out)["directory_failures"]
 
 
 def test_main_defaults_to_dry_run_and_prints_json(monkeypatch, capsys, tmp_path):

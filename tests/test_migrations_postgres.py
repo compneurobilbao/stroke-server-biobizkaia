@@ -2209,6 +2209,23 @@ def test_0014_drops_the_legacy_schema_and_keeps_the_markers(pg_engine, at_0012):
                     "d": json.dumps(details),
                 },
             )
+        # notifications named the study by its upload file name
+        for key, case_id in (("legacy", sid(5)), ("v1", PIPELINE_CASE)):
+            conn.execute(
+                text(
+                    "INSERT INTO notifications (id, recipient_user_id, case_id,"
+                    " event_type, title, message, created_at, email_status)"
+                    " VALUES (:i, :u, :c, 'processing_failed', 'Processing failed',"
+                    " :m, :t, 'disabled')"
+                ),
+                {
+                    "i": uuid.uuid5(LEGACY_NS, f"test/notification/{key}"),
+                    "u": OWNER_A,
+                    "c": case_id,
+                    "m": f"Study {key}_subject.nii.gz finished with an error.",
+                    "t": datetime(2026, 1, 1),
+                },
+            )
     alembic("upgrade", REV_HEAD, STORAGE_ROOT=str(at_0012))
     assert version(pg_engine) == REV_HEAD
 
@@ -2260,6 +2277,22 @@ def test_0014_drops_the_legacy_schema_and_keeps_the_markers(pg_engine, at_0012):
         "n": 1,
     }
     assert details["case_input_uploaded"] == other_details
+    # ... and so are the texts of the notifications of legacy studies
+    messages = {
+        r["id"]: r["message"]
+        for r in rows(pg_engine, "SELECT id, message FROM notifications")
+    }
+    assert messages[jid(901, 1)] == "A legacy study finished successfully."
+    assert messages[jid(901, 2)] == "m"  # not linked to a study
+    assert (
+        messages[uuid.uuid5(LEGACY_NS, "test/notification/legacy")]
+        == "A legacy study finished with an error."
+    )
+    assert (
+        messages[uuid.uuid5(LEGACY_NS, "test/notification/v1")]
+        == "Study v1_subject.nii.gz finished with an error."
+    )
+    assert not any("legacy_subject" in m for m in messages.values())
 
 
 def test_0014_downgrade_recreates_the_empty_structure(pg_engine, at_0012):

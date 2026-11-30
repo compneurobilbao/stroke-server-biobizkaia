@@ -17,7 +17,11 @@ Upgrade drops exactly what stage 3 lists:
 It also applies owner decision 6 of docs/data-model.md section 12: in the details of the
 legacy ``study_uploaded`` audit events the upload file name (``filename``) and the subject
 label derived from it (``bids_subject_id``) are replaced by the fixed placeholder
-``[redacted]``. The events themselves stay.
+``[redacted]``. The events themselves stay. For the same reason the ``message`` of every
+notification of a legacy study (``study_id`` set, or linked to a case with
+``deployment_profile = 'legacy'``) is replaced by a generic text per event type, because
+the legacy notifications named the study by its upload file name ("Study <file name>
+finished ..."). Titles, recipients, dates and read state stay.
 
 Nothing else changes. In particular no case, run or file is deleted here: cases that came
 from legacy studies keep ``deployment_profile = 'legacy'`` and their runs keep
@@ -27,7 +31,8 @@ and delete them (docs/deployment.md).
 
 Downgrade recreates the dropped tables, columns, indexes and constraints with the shapes
 and names they had at 0013/0015, **empty**: legacy rows, the removed
-``legacy_attributes`` keys and the redacted audit details are not restored. The way back with data is the restore of the
+``legacy_attributes`` keys and the redacted audit details and notification texts are not
+restored. The way back with data is the restore of the
 backup taken before upgrading (docs/operations/backup-restore.md). Going further down
 (0012 and below) on a database that still holds unpurged legacy cases is not supported
 either, because 0012's downgrade rebuilds ``studies`` rows from data this revision
@@ -58,6 +63,12 @@ REVIEW_STATUSES = ("technical_only", "reviewed", "validated")
 REDACTED_EVENT = "study_uploaded"
 REDACTED_DETAILS = ("filename", "bids_subject_id")
 REDACTED = "[redacted]"
+NOTIFICATION_TEXT_SQL = (
+    "CASE event_type"
+    " WHEN 'processing_completed' THEN 'A legacy study finished successfully.'"
+    " WHEN 'processing_failed' THEN 'A legacy study finished with an error.'"
+    " ELSE 'Notification of a legacy study (details redacted).' END"
+)
 
 
 def _is_postgresql() -> bool:
@@ -95,8 +106,19 @@ def _redact_upload_events() -> None:
             )
 
 
+def _redact_legacy_notifications() -> None:
+    """Owner decision 6: legacy notification texts carried the upload file name."""
+    op.execute(
+        "UPDATE notifications SET message = "
+        + NOTIFICATION_TEXT_SQL
+        + " WHERE study_id IS NOT NULL OR case_id IN"
+        " (SELECT id FROM cases WHERE deployment_profile = 'legacy')"
+    )
+
+
 def upgrade() -> None:
     _redact_upload_events()
+    _redact_legacy_notifications()
 
     op.drop_constraint("uq_step_runs_legacy_job_id", "step_runs", type_="unique")
     op.drop_constraint(

@@ -14,7 +14,7 @@ Main instructions for AI agents working in this repository (OpenCode, Claude Cod
 | Step contract 1.x (normative): `step.yaml`, `pipeline.yaml`, `provenance.json`, `bundle.yaml`, `error.json`, artefact types, versioning | [`docs/contracts/`](docs/contracts/README.md), start with [`docs/contracts/step-contract.md`](docs/contracts/step-contract.md) |
 | Contract JSON Schemas, examples and validator | [`contracts/`](contracts/) (`schemas/v1/`, `examples/`, `artefact-types.yaml`, `validate.py`) |
 | Architecture decision records | [`docs/adr/`](docs/adr/README.md) |
-| Tests: what exists, how to run them, CI jobs, `make e2e` | [`docs/testing.md`](docs/testing.md) |
+| Tests: what exists, how to run them, CI jobs, end-to-end (Playwright) | [`docs/testing.md`](docs/testing.md) |
 | How to build a step (SDK and template) | [`steps/README.md`](steps/README.md) |
 | Current architecture and processing flow | [`docs/architecture.md`](docs/architecture.md), [`docs/processing-pipeline.md`](docs/processing-pipeline.md) |
 | Index of the other docs | [`docs/README.md`](docs/README.md) |
@@ -49,12 +49,10 @@ make lint / make format  # ruff check / ruff format on backend worker orchestrat
 make check-docs          # required docs present
 make check-secrets       # basic secret scan (gitleaks also runs in CI and in pre-commit)
 make smoke               # healthcheck through the proxy on a running stack
-make e2e                 # one case end to end on a running instance with a public CC0 OpenNeuro T1w;
-                         # needs E2E_EMAIL and E2E_PASSWORD of a dedicated test account (environment only)
 python contracts/validate.py FILE...   # validate step, pipeline, bundle, provenance and error documents
 ```
 
-Frontend, from `frontend/`: `npm ci`, `npm run dev`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+Frontend, from `frontend/`: `npm ci`, `npm run dev`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npx playwright test --project=mocked` (end to end with a mocked API; the real-stack project runs in CI, docs/testing.md).
 
 The Python test suite needs a POSIX system (Linux, macOS, WSL or a container); it does not import on native Windows. CI runs Python 3.12.
 
