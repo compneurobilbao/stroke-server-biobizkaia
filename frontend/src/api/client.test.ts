@@ -24,16 +24,16 @@ describe('createApiClient', () => {
   it('prefixes the base URL and sends the bearer token', async () => {
     const fetchMock = stubFetch(jsonResponse({ ok: true }));
     const api = createApiClient({ baseUrl: '/api', getToken: () => 'tok' });
-    await api.json('/studies');
+    await api.json('/v1/cases');
     const [url, init] = lastCall(fetchMock);
-    expect(url).toBe('/api/studies');
+    expect(url).toBe('/api/v1/cases');
     expect(init.headers).toMatchObject({ Authorization: 'Bearer tok' });
   });
 
   it('omits Authorization when there is no token or auth is disabled', async () => {
     const fetchMock = stubFetch(jsonResponse({}));
     const api = createApiClient({ baseUrl: '/api', getToken: () => '' });
-    await api.json('/studies');
+    await api.json('/v1/cases');
     expect(lastCall(fetchMock)[1].headers).not.toHaveProperty('Authorization');
 
     const authed = createApiClient({ baseUrl: '/api', getToken: () => 'tok' });
@@ -55,7 +55,7 @@ describe('createApiClient', () => {
     stubFetch(() => jsonResponse({ detail: 'expired' }, 401));
     const onUnauthorized = vi.fn();
     const api = createApiClient({ baseUrl: '/api', getToken: () => 'tok', onUnauthorized });
-    await expect(api.json('/studies')).rejects.toBeInstanceOf(ApiError);
+    await expect(api.json('/v1/cases')).rejects.toBeInstanceOf(ApiError);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
     await expect(api.json('/auth/login', { auth: false })).rejects.toBeInstanceOf(ApiError);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
@@ -96,11 +96,11 @@ describe('createApiClient', () => {
   it('returns blobs and raises ApiError for failed downloads', async () => {
     stubFetch(() => new Response('pdf-bytes', { status: 200 }));
     const api = createApiClient({ baseUrl: '/api', getToken: () => 'tok' });
-    const blob = await api.blob('/studies/1/download/pdf');
+    const blob = await api.blob('/v1/runs/1/reports/2/pdf');
     expect(await blob.text()).toBe('pdf-bytes');
 
     stubFetch(jsonResponse({ detail: 'Not found' }, 404));
-    await expect(api.blob('/studies/1/download/pdf')).rejects.toMatchObject({ status: 404, message: 'Not found' });
+    await expect(api.blob('/v1/runs/1/reports/2/pdf')).rejects.toMatchObject({ status: 404, message: 'Not found' });
   });
 });
 

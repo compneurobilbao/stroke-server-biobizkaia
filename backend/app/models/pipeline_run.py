@@ -123,12 +123,8 @@ class RuntimeKind(str, enum.Enum):
     none = "none"
 
 
-class LegacyReviewStatus(str, enum.Enum):
-    technical_only = "technical_only"
-    reviewed = "reviewed"
-    validated = "validated"
-
-
+# Runs back-filled from the removed legacy ``studies`` flow (migrations 0011/0012) keep
+# these values until the operator purges them (``python -m app.cli.purge_legacy_cases``).
 LEGACY_PIPELINE_ID = "legacy"
 LEGACY_SLOT = "legacy"
 
@@ -141,11 +137,6 @@ class PipelineRun(Base):
     __table_args__ = (
         enum_check("pipeline_runs", "status", _STATUS_VALUES),
         enum_check("pipeline_runs", "accounting_submit_as", [e.value for e in SubmitAs]),
-        enum_check(
-            "pipeline_runs",
-            "legacy_clinical_review_status",
-            [e.value for e in LegacyReviewStatus],
-        ),
         enum_check("pipeline_runs", "plan_mode", [e.value for e in PlanMode]),
         CheckConstraint(
             "(plan_mode = 'preset') = (preset_id IS NOT NULL)",
@@ -227,8 +218,6 @@ class PipelineRun(Base):
     )
     provenance_path: Mapped[str | None] = mapped_column(Text)
     orchestrator_task_id: Mapped[str | None] = mapped_column(String(255))
-    # Used only by the legacy clinical-review alias; dropped by migration 0014.
-    legacy_clinical_review_status: Mapped[str | None] = mapped_column(String(32))
     # Run plan (docs/data-model.md 4.3, migration 0013). `full` = no plan request.
     plan_mode: Mapped[str] = mapped_column(
         String(8), nullable=False, default=PlanMode.full.value, server_default="full"
@@ -472,7 +461,6 @@ class StepRun(Base):
             name="ck_step_runs_step_error",
         ),
         UniqueConstraint("run_slot_id", "attempt", name="uq_step_runs_slot_attempt"),
-        UniqueConstraint("legacy_job_id", name="uq_step_runs_legacy_job_id"),
         Index(
             "uq_step_runs_one_active",
             "run_slot_id",
@@ -546,10 +534,6 @@ class StepRun(Base):
     )
     orchestrator_task_id: Mapped[str | None] = mapped_column(String(255))
     cancel_requested_at: Mapped[datetime | None] = mapped_column(tz_datetime())
-    # Back-filled rows only; dropped by migration 0014.
-    legacy_job_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("processing_jobs.id")
-    )
 
     run = relationship(
         "PipelineRun", back_populates="steps", foreign_keys=[pipeline_run_id]

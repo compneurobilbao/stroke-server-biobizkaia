@@ -10,6 +10,6 @@ export function RequireAuth() {
 
 export function RequireAdmin() {
   const { user } = useAuth();
-  if (user?.role !== 'admin') return <Navigate to="/studies" replace />;
+  if (user?.role !== 'admin') return <Navigate to="/cases" replace />;
   return <Outlet />;
 }

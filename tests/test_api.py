@@ -1,19 +1,21 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
-from urllib.parse import urlparse
 from uuid import UUID
 
+import pytest
+
+from app.cli import retention as retention_cli
+from app.core.config import get_settings
+from app.models._common import utcnow
 from app.models.audit_event import AuditEvent
 from app.models.case import Case
 from app.models.notification import Notification
-from app.models.share_link import ShareLink
 from app.models.user import User, UserRole
 from app.schemas.admin import AdminServiceHealth
-from app.cli import retention as retention_cli
 from app.services.auth import hash_password, normalize_email
 from app.services.retention import apply_retention_policy
 from app.services.storage import LocalStudyStorage
-from tests import legacy_state
+from tests.case_rows import make_case_rows
 
 
 def test_healthcheck(client):
@@ -57,17 +59,6 @@ def test_unauthenticated_request_returns_error_code(client):
     }
 
 
-def test_unknown_study_returns_error_code(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-
-    response = client.get(
-        "/api/studies/00000000-0000-0000-0000-000000000000", headers=headers
-    )
-
-    assert response.status_code == 404
-    assert response.json() == {"detail": "Study not found", "code": "study_not_found"}
-
-
 def test_login_rejects_invalid_password(client):
     create_test_user(client, "researcher@example.org", "secret-pass")
 
@@ -83,492 +74,53 @@ def test_login_rejects_invalid_password(client):
     }
 
 
-def test_unauthenticated_user_cannot_access_protected_studies(client):
-    response = client.get("/api/studies")
-
-    assert response.status_code == 401
-
-
-def test_upload_creates_owned_study_and_audit_event(client):
-    headers, user_id = auth_headers(client, "researcher@example.org", "secret-pass")
-
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    assert response.status_code == 201
-    payload = response.json()
-    assert payload["status"] == "queued"
-
-    list_response = client.get("/api/studies", headers=headers)
-    assert list_response.status_code == 200
-    studies = list_response.json()
-    assert len(studies) == 1
-    assert studies[0]["original_filename"] == "study.nii"
-    assert studies[0]["owner_user_id"] == str(user_id)
-    assert studies[0]["has_output_zip"] is False
-    assert studies[0]["clinical_review_status"] == "technical_only"
-
+def test_retention_dry_run_does_not_delete_case(client):
+    _, user_id = auth_headers(client, "researcher@example.org", "secret-pass")
+    storage = LocalStudyStorage(Path(get_settings().storage_root))
     db = client.app.state.testing_session_local()
-    event = db.query(AuditEvent).filter(AuditEvent.event_type == "study_uploaded").one()
-    assert event.actor_user_id == user_id
-    db.close()
-
-
-def test_upload_rejects_invalid_extension(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("patient.exe", b"bad", "application/octet-stream")},
-        headers=headers,
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "File extension not allowed"
-    assert response.json()["code"] == "file_extension_not_allowed"
-
-
-def test_upload_accepts_optional_bids_subject_id(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii.gz", b"dummy image", "application/octet-stream")},
-        data={"bids_subject_id": "sub-O01"},
-        headers=headers,
-    )
-
-    assert response.status_code == 201
-    assert response.json()["bids_subject_id"] == "sub-O01"
-
-    studies = client.get("/api/studies", headers=headers).json()
-    assert studies[0]["bids_subject_id"] == "sub-O01"
-
-
-def test_researcher_only_sees_own_studies_and_admin_sees_all(client):
-    researcher_headers, _ = auth_headers(
-        client, "researcher@example.org", "secret-pass"
-    )
-    other_headers, _ = auth_headers(client, "other@example.org", "secret-pass")
-    admin_headers, _ = auth_headers(
-        client, "admin@example.org", "secret-pass", role=UserRole.admin.value
-    )
-
-    client.post(
-        "/api/studies/upload",
-        files={"file": ("own.nii", b"dummy image", "application/octet-stream")},
-        headers=researcher_headers,
-    )
-    client.post(
-        "/api/studies/upload",
-        files={"file": ("other.nii", b"dummy image", "application/octet-stream")},
-        headers=other_headers,
-    )
-
-    own_studies = client.get("/api/studies", headers=researcher_headers).json()
-    admin_studies = client.get("/api/studies", headers=admin_headers).json()
-
-    assert [study["original_filename"] for study in own_studies] == ["own.nii"]
-    assert {study["original_filename"] for study in admin_studies} == {
-        "own.nii",
-        "other.nii",
-    }
-
-
-def test_non_owner_cannot_view_or_download_study(client):
-    owner_headers, _ = auth_headers(client, "owner@example.org", "secret-pass")
-    other_headers, _ = auth_headers(client, "other@example.org", "secret-pass")
-
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=owner_headers,
-    )
-    study_id = response.json()["id"]
-
-    complete_study_with_pdf(client, study_id)
-
-    detail = client.get(f"/api/studies/{study_id}", headers=other_headers)
-    download = client.get(
-        f"/api/studies/{study_id}/download/pdf", headers=other_headers
-    )
-
-    assert detail.status_code == 404
-    assert download.status_code == 404
-
-
-def test_owner_can_download_completed_report(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    complete_study_with_pdf(client, study_id)
-
-    download = client.get(f"/api/studies/{study_id}/download/pdf", headers=headers)
-
-    assert download.status_code == 200
-    assert download.headers["content-type"] == "application/pdf"
-
-
-def test_owner_can_create_and_use_share_link(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-    complete_study_with_pdf(client, study_id)
-
-    created = client.post(f"/api/studies/{study_id}/share-links", headers=headers)
-
-    assert created.status_code == 201
-    payload = created.json()
-    assert payload["url"].endswith("/pdf")
-    assert payload["is_revoked"] is False
-    assert payload["access_count"] == 0
-
-    download = client.get(urlparse(payload["url"]).path)
-
-    assert download.status_code == 200
-    assert download.headers["content-type"] == "application/pdf"
-
-    links = client.get(f"/api/studies/{study_id}/share-links", headers=headers).json()
-    assert links[0]["access_count"] == 1
-    assert links[0]["last_accessed_at"] is not None
-
-    token = payload["url"].split("/share/", 1)[1].split("/", 1)[0]
-    db = client.app.state.testing_session_local()
-    link = db.query(ShareLink).one()
-    events = {event.event_type for event in db.query(AuditEvent).all()}
-    assert link.token_hash != token
-    assert "share_link_created" in events
-    assert "share_link_pdf_downloaded" in events
-    db.close()
-
-
-def test_non_owner_cannot_create_share_link(client):
-    owner_headers, _ = auth_headers(client, "owner@example.org", "secret-pass")
-    other_headers, _ = auth_headers(client, "other@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=owner_headers,
-    )
-    study_id = response.json()["id"]
-    complete_study_with_pdf(client, study_id)
-
-    created = client.post(f"/api/studies/{study_id}/share-links", headers=other_headers)
-
-    assert created.status_code == 404
-
-
-def test_share_link_requires_completed_pdf(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    created = client.post(f"/api/studies/{study_id}/share-links", headers=headers)
-
-    assert created.status_code == 409
-
-
-def test_revoked_share_link_cannot_download_pdf(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-    complete_study_with_pdf(client, study_id)
-    created = client.post(
-        f"/api/studies/{study_id}/share-links", headers=headers
-    ).json()
-
-    revoked = client.post(
-        f"/api/studies/{study_id}/share-links/{created['id']}/revoke", headers=headers
-    )
-    download = client.get(urlparse(created["url"]).path)
-
-    assert revoked.status_code == 200
-    assert revoked.json()["is_revoked"] is True
-    assert download.status_code == 404
-
-
-def test_expired_share_link_cannot_download_pdf(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-    complete_study_with_pdf(client, study_id)
-    created = client.post(
-        f"/api/studies/{study_id}/share-links", headers=headers
-    ).json()
-
-    db = client.app.state.testing_session_local()
-    link = db.get(ShareLink, UUID(created["id"]))
-    link.expires_at = datetime.utcnow() - timedelta(hours=1)
-    db.commit()
-    db.close()
-
-    download = client.get(urlparse(created["url"]).path)
-
-    assert download.status_code == 404
-
-
-def test_study_detail_includes_jobs(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    detail = client.get(f"/api/studies/{study_id}/detail", headers=headers)
-
-    assert detail.status_code == 200
-    assert detail.json()["id"] == study_id
-    assert detail.json()["jobs"][0]["status"] == "queued"
-
-
-def test_logs_endpoint_returns_truncated_logs(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    log_path = legacy_state.study_dir(study_id) / "logs" / "processor.log"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    log_path.write_text("line1\nline2\nline3\n", encoding="utf-8")
-
-    logs = client.get(f"/api/studies/{study_id}/logs?lines=2", headers=headers)
-
-    assert logs.status_code == 200
-    payload = logs.json()
-    assert payload["logs"][0]["name"] == "processor.log"
-    assert payload["logs"][0]["content"] == "line2\nline3"
-    assert payload["logs"][0]["truncated"] is True
-
-
-def test_cancel_queued_study(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    cancel = client.post(f"/api/studies/{study_id}/cancel", headers=headers)
-
-    assert cancel.status_code == 200
-    assert cancel.json()["status"] == "canceled"
-    status_response = client.get(f"/api/studies/{study_id}/status", headers=headers)
-    assert status_response.json()["status"] == "canceled"
-
-    db = client.app.state.testing_session_local()
-    job = legacy_state.steps_of(db, study_id)[0]
-    assert job.status == "canceled"
-    assert job.cancel_requested_at is None
-    db.close()
-
-
-def test_cancel_processing_study_terminates_celery_task(client, monkeypatch):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    legacy_state.set_state(
-        client.app.state.testing_session_local,
-        study_id,
-        "processing",
-        celery_task_id="celery-task-id",
-    )
-
-    revoked = []
-
-    class FakeControl:
-        @staticmethod
-        def revoke(task_id, **kwargs):
-            revoked.append((task_id, kwargs))
-
-    class FakeTask:
-        app = type("FakeApp", (), {"control": FakeControl})()
-
-    import app.api.studies as routes
-
-    monkeypatch.setattr(routes, "process_study", FakeTask)
-
-    cancel = client.post(f"/api/studies/{study_id}/cancel", headers=headers)
-
-    assert cancel.status_code == 200
-    assert cancel.json()["status"] == "processing"
-    assert cancel.json()["message"] == "Cancellation requested"
-    assert revoked == [("celery-task-id", {"terminate": True, "signal": "SIGTERM"})]
-
-    db = client.app.state.testing_session_local()
-    _case, run, job = legacy_state.latest(db, study_id)
-    assert run.status == "running"
-    assert run.failure_message == "Cancellation requested by the user"
-    assert run.cancel_requested_at is not None
-    assert job.status == "running"
-    assert job.failure_message == "Cancellation requested by the user"
-    assert job.cancel_requested_at is not None
-    db.close()
-
-
-def test_retry_failed_study_creates_new_job(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    legacy_state.set_state(
-        client.app.state.testing_session_local,
-        study_id,
-        "failed",
-        error="forced failure",
-    )
-
-    retry = client.post(f"/api/studies/{study_id}/retry", headers=headers)
-
-    assert retry.status_code == 200
-    assert retry.json()["status"] == "queued"
-    detail = client.get(f"/api/studies/{study_id}/detail", headers=headers).json()
-    assert len(detail["jobs"]) == 2
-    assert detail["jobs"][0]["retry_count"] == 1
-
-
-def test_delete_study_soft_deletes_and_removes_storage(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    study_dir = legacy_state.study_dir(study_id)
-    assert study_dir.exists()
-
-    delete = client.delete(f"/api/studies/{study_id}", headers=headers)
-
-    assert delete.status_code == 200
-    assert not study_dir.exists()
-    assert client.get("/api/studies", headers=headers).json() == []
-
-    db = client.app.state.testing_session_local()
-    deleted_case = db.get(Case, UUID(study_id))
-    event = db.query(AuditEvent).filter(AuditEvent.event_type == "study_deleted").one()
-    assert deleted_case.deleted_at is not None
-    assert event.case_id == UUID(study_id)
-    db.close()
-
-
-def test_delete_processing_study_is_rejected(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = response.json()["id"]
-
-    legacy_state.set_state(
-        client.app.state.testing_session_local, study_id, "processing"
-    )
-
-    delete = client.delete(f"/api/studies/{study_id}", headers=headers)
-
-    assert delete.status_code == 409
-
-
-def test_retention_dry_run_does_not_delete_study(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    study_id = UUID(response.json()["id"])
-
-    legacy_state.set_state(
-        client.app.state.testing_session_local,
-        study_id,
-        "completed",
-        created_days_ago=120,
-    )
-    study_dir = legacy_state.study_dir(study_id)
-    storage = LocalStudyStorage(study_dir.parent)
-    db = client.app.state.testing_session_local()
+    rows = make_case_rows(db, user_id, storage.root, legacy=False)
+    _age_case(db, rows.case_id, days=120)
 
     result = apply_retention_policy(db, storage, 90, dry_run=True)
 
-    assert [candidate.id for candidate in result.candidates] == [study_id]
+    assert [candidate.id for candidate in result.candidates] == [rows.case_id]
+    assert [candidate.status for candidate in result.candidates] == ["succeeded"]
     assert result.deleted == []
-    assert db.get(Case, study_id).deleted_at is None
-    assert study_dir.exists()
+    assert db.get(Case, rows.case_id).deleted_at is None
+    assert rows.case_dir.exists()
     db.close()
 
 
-def test_retention_execute_deletes_only_expired_terminal_studies(client):
-    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
-    old_id = upload_test_study(client, headers, "old.nii")
-    protected_id = upload_test_study(client, headers, "protected.nii")
-    queued_id = upload_test_study(client, headers, "queued.nii")
-
-    sessions = client.app.state.testing_session_local
-    legacy_state.set_state(sessions, old_id, "completed", created_days_ago=120)
-    legacy_state.set_state(
-        sessions, protected_id, "completed", created_days_ago=120, keep_forever=True
+def test_retention_execute_deletes_only_expired_terminal_cases(client):
+    _, user_id = auth_headers(client, "researcher@example.org", "secret-pass")
+    storage = LocalStudyStorage(Path(get_settings().storage_root))
+    db = client.app.state.testing_session_local()
+    old = make_case_rows(db, user_id, storage.root, legacy=False)
+    protected = make_case_rows(
+        db, user_id, storage.root, legacy=False, keep_forever=True
     )
-    legacy_state.set_state(sessions, queued_id, "queued", created_days_ago=120)
-    old_dir = legacy_state.study_dir(old_id)
-    protected_dir = legacy_state.study_dir(protected_id)
-    queued_dir = legacy_state.study_dir(queued_id)
-    storage = LocalStudyStorage(old_dir.parent)
-    db = sessions()
+    active = make_case_rows(
+        db, user_id, storage.root, legacy=False, run_status="running"
+    )
+    recent = make_case_rows(db, user_id, storage.root, legacy=False)
+    for rows in (old, protected, active):
+        _age_case(db, rows.case_id, days=120)
 
     result = apply_retention_policy(db, storage, 90, dry_run=False)
 
-    assert [candidate.id for candidate in result.deleted] == [old_id]
-    assert db.get(Case, old_id).deleted_at is not None
-    assert db.get(Case, protected_id).deleted_at is None
-    assert db.get(Case, queued_id).deleted_at is None
-    assert not old_dir.exists()
-    assert protected_dir.exists()
-    assert queued_dir.exists()
+    assert [candidate.id for candidate in result.deleted] == [old.case_id]
+    db.expire_all()
+    assert db.get(Case, old.case_id).deleted_at is not None
+    for rows in (protected, active, recent):
+        assert db.get(Case, rows.case_id).deleted_at is None
+        assert rows.case_dir.exists()
+    assert not old.case_dir.exists()
     event = (
         db.query(AuditEvent)
-        .filter(AuditEvent.event_type == "study_retention_deleted")
+        .filter(AuditEvent.event_type == "case_retention_deleted")
         .one()
     )
-    assert event.case_id == old_id
+    assert event.case_id == old.case_id
     assert event.actor == "system/retention"
     db.close()
 
@@ -701,29 +253,6 @@ def test_admin_cannot_delete_own_user(client):
     assert response.status_code == 409
 
 
-def test_upload_rejects_user_storage_quota_exceeded(client):
-    headers, user_id = auth_headers(client, "researcher@example.org", "secret-pass")
-
-    db = client.app.state.testing_session_local()
-    user = db.get(User, user_id)
-    user.storage_quota_bytes = 5
-    db.commit()
-    db.close()
-
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-
-    assert response.status_code == 413
-    assert response.json()["code"] == "storage_quota_exceeded"
-    assert (
-        response.json()["detail"] == "The upload exceeds the storage quota of the user"
-    )
-    assert client.get("/api/studies", headers=headers).json() == []
-
-
 def test_auth_me_includes_user_storage_quota_usage(client):
     headers, user_id = auth_headers(client, "researcher@example.org", "secret-pass")
 
@@ -731,77 +260,14 @@ def test_auth_me_includes_user_storage_quota_usage(client):
     user = db.get(User, user_id)
     user.storage_quota_bytes = 1024
     db.commit()
+    # one input file of 9 bytes plus two artefacts of 9 and 2 bytes
+    make_case_rows(db, user_id, Path(get_settings().storage_root), legacy=False)
     db.close()
-
-    upload = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
     current = client.get("/api/auth/me", headers=headers)
 
-    assert upload.status_code == 201
     assert current.status_code == 200
     assert current.json()["storage_quota_bytes"] == 1024
-    assert current.json()["storage_used_bytes"] == len(b"dummy image")
-
-
-def test_admin_and_owner_can_update_study_clinical_review_status(client):
-    researcher_headers, _ = auth_headers(
-        client, "researcher@example.org", "secret-pass"
-    )
-    admin_headers, _ = auth_headers(
-        client, "admin@example.org", "secret-pass", role=UserRole.admin.value
-    )
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=researcher_headers,
-    )
-    study_id = response.json()["id"]
-    complete_study_with_pdf(client, study_id)
-
-    updated = client.patch(
-        f"/api/studies/{study_id}/clinical-review",
-        json={"clinical_review_status": "reviewed"},
-        headers=admin_headers,
-    )
-    owner_updated = client.patch(
-        f"/api/studies/{study_id}/clinical-review",
-        json={"clinical_review_status": "validated"},
-        headers=researcher_headers,
-    )
-    invalid = client.patch(
-        f"/api/studies/{study_id}/clinical-review",
-        json={"clinical_review_status": "clinical_report"},
-        headers=admin_headers,
-    )
-
-    assert updated.status_code == 200
-    assert updated.json()["clinical_review_status"] == "reviewed"
-    assert owner_updated.status_code == 200
-    assert owner_updated.json()["clinical_review_status"] == "validated"
-    assert invalid.status_code == 400
-
-
-def test_researcher_cannot_update_other_user_clinical_review_status(client):
-    owner_headers, _ = auth_headers(client, "owner@example.org", "secret-pass")
-    other_headers, _ = auth_headers(client, "other@example.org", "secret-pass")
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=owner_headers,
-    )
-    study_id = response.json()["id"]
-    complete_study_with_pdf(client, study_id)
-
-    update = client.patch(
-        f"/api/studies/{study_id}/clinical-review",
-        json={"clinical_review_status": "reviewed"},
-        headers=other_headers,
-    )
-
-    assert update.status_code == 404
+    assert current.json()["storage_used_bytes"] == 20
 
 
 def test_user_can_update_notification_preferences(client):
@@ -840,14 +306,14 @@ def test_user_lists_and_marks_own_notifications(client):
         recipient_user_id=user_id,
         event_type="processing_completed",
         title="Done",
-        message="Your study finished",
+        message="Your run finished",
         email_status="disabled",
     )
     other = Notification(
         recipient_user_id=other_id,
         event_type="processing_failed",
         title="Failed",
-        message="Another study failed",
+        message="Another run failed",
         email_status="disabled",
     )
     db.add_all([own, other])
@@ -862,6 +328,8 @@ def test_user_lists_and_marks_own_notifications(client):
 
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [str(own_id)]
+    assert listed.json()[0]["case_id"] is None
+    assert "study_id" not in listed.json()[0]
     assert marked.status_code == 200
     assert marked.json()["read_at"] is not None
     assert forbidden.status_code == 404
@@ -903,40 +371,32 @@ def test_admin_dashboard_returns_operational_summary(client, monkeypatch):
             None,
         ),
     )
-    researcher_headers, _ = auth_headers(
-        client, "researcher@example.org", "secret-pass"
-    )
+    _, researcher_id = auth_headers(client, "researcher@example.org", "secret-pass")
     admin_headers, _ = auth_headers(
         client, "admin@example.org", "secret-pass", role=UserRole.admin.value
     )
-    queued = client.post(
-        "/api/studies/upload",
-        files={"file": ("queued.nii", b"dummy image", "application/octet-stream")},
-        headers=researcher_headers,
-    ).json()
-    failed = client.post(
-        "/api/studies/upload",
-        files={"file": ("failed.nii", b"dummy image", "application/octet-stream")},
-        headers=researcher_headers,
-    ).json()
-
-    legacy_state.set_state(
-        client.app.state.testing_session_local, failed["id"], "failed"
-    )
+    root = Path(get_settings().storage_root)
+    db = client.app.state.testing_session_local()
+    make_case_rows(db, researcher_id, root, legacy=False, run_status="queued")
+    failed = make_case_rows(db, researcher_id, root, legacy=False, run_status="failed")
+    db.add(Case(owner_user_id=researcher_id, deployment_profile="research-public"))
+    db.commit()
+    db.close()
 
     response = client.get("/api/admin/dashboard", headers=admin_headers)
 
     assert response.status_code == 200
     payload = response.json()
+    # each case with a run has a failed first attempt and a second one with the run's status
+    assert payload["step_runs_by_status"] == {"failed": 3, "queued": 1}
     assert payload["queue"]["queued"] == 1
-    assert payload["queue"]["failed"] == 1
+    assert payload["queue"]["failed"] == 3
     assert payload["queue"]["active"] == 1
     assert payload["queue"]["worker_replicas"] == 2
     assert payload["queue"]["worker_concurrency"] == 1
     assert payload["queue"]["processing_capacity"] == 2
     assert payload["queue"]["processing_available"] == 2
-    assert payload["studies_by_status"]["queued"] == 1
-    assert payload["studies_by_status"]["failed"] == 1
+    assert payload["cases_by_status"] == {"queued": 1, "failed": 1, "no_run": 1}
     # The migrated schema (PostgreSQL run) also holds the system user of migration 0004.
     db = client.app.state.testing_session_local()
     expected_admins = (
@@ -948,10 +408,15 @@ def test_admin_dashboard_returns_operational_summary(client, monkeypatch):
     assert payload["users"]["admins"] == expected_admins
     assert payload["users"]["researchers"] == 1
     assert payload["storage"]["exists"] is True
-    assert payload["storage"]["studies_bytes"] > 0
-    assert payload["recent_failed_jobs"][0]["study_id"] == failed["id"]
-    assert "1 failed job(s) require review" in payload["alerts"]
-    assert UUID(queued["id"])
+    assert payload["storage"]["used_bytes"] == 40
+    recent = payload["recent_failed_steps"]
+    assert len(recent) == 3
+    assert str(failed.case_id) in {item["case_id"] for item in recent}
+    assert {item["slot"] for item in recent} == {"normalise"}
+    assert "3 failed step attempt(s) require review" in payload["alerts"]
+    for removed in ("studies_by_status", "jobs_by_status", "recent_failed_jobs"):
+        assert removed not in payload
+    assert "Deprecation" not in response.headers
 
 
 def test_researcher_cannot_access_admin_dashboard(client):
@@ -960,60 +425,6 @@ def test_researcher_cannot_access_admin_dashboard(client):
     response = client.get("/api/admin/dashboard", headers=headers)
 
     assert response.status_code == 403
-
-
-def test_compneuro_upload_rejects_non_nifti_gz(compneuro_client):
-    headers, _ = auth_headers(compneuro_client, "researcher@example.org", "secret-pass")
-    response = compneuro_client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-
-    assert response.status_code == 400
-    assert response.json()["code"] == "nifti_gz_required"
-    assert response.json()["detail"] == "compneuro-anatproc expects a .nii.gz file"
-
-
-def test_compneuro_upload_generates_bids_subject(compneuro_client):
-    headers, _ = auth_headers(compneuro_client, "researcher@example.org", "secret-pass")
-    response = compneuro_client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii.gz", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-
-    assert response.status_code == 201
-    payload = response.json()
-    assert payload["bids_subject_id"].startswith("sub-")
-
-    studies = compneuro_client.get("/api/studies", headers=headers).json()
-    assert studies[0]["processor_backend"] == "compneuro"
-    assert studies[0]["bids_subject_id"] == payload["bids_subject_id"]
-
-
-def test_compneuro_upload_cleans_storage_when_bids_preparation_fails(
-    compneuro_client, monkeypatch
-):
-    headers, _ = auth_headers(compneuro_client, "researcher@example.org", "secret-pass")
-
-    def fail_bids_preparation(*args, **kwargs):
-        raise RuntimeError("forced failure")
-
-    import app.api.studies as routes
-
-    monkeypatch.setattr(
-        routes, "prepare_single_subject_t1w_bids", fail_bids_preparation
-    )
-
-    response = compneuro_client.post(
-        "/api/studies/upload",
-        files={"file": ("study.nii.gz", b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-
-    assert response.status_code == 500
-    assert compneuro_client.get("/api/studies", headers=headers).json() == []
 
 
 def create_test_user(
@@ -1045,18 +456,31 @@ def auth_headers(
     return {"Authorization": f"Bearer {response.json()['access_token']}"}, user_id
 
 
-def upload_test_study(client, headers, filename: str = "study.nii") -> UUID:
-    response = client.post(
-        "/api/studies/upload",
-        files={"file": (filename, b"dummy image", "application/octet-stream")},
-        headers=headers,
-    )
-    assert response.status_code == 201
-    return UUID(response.json()["id"])
+def _age_case(db, case_id, *, days: int) -> None:
+    case = db.get(Case, case_id)
+    case.created_at = utcnow() - timedelta(days=days)
+    db.commit()
 
 
-def complete_study_with_pdf(client, study_id: str) -> Path:
-    """The state the worker leaves after a success (see tests/legacy_state.py)."""
-    return legacy_state.complete_with_pdf(
-        client.app.state.testing_session_local, study_id
-    )
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("get", "/api/studies"),
+        ("post", "/api/studies/upload"),
+        ("get", "/api/studies/00000000-0000-0000-0000-000000000000"),
+        ("get", "/api/studies/00000000-0000-0000-0000-000000000000/download"),
+        ("post", "/api/studies/00000000-0000-0000-0000-000000000000/share-links"),
+        ("get", "/api/share/some-token/pdf"),
+    ],
+)
+def test_legacy_endpoints_are_removed(client, method, path):
+    """The legacy studies API and its share links are gone (LEGACY-01); /api/v1 replaces
+    them. Nothing announces a deprecation any more."""
+    headers, _ = auth_headers(client, "researcher@example.org", "secret-pass")
+
+    response = getattr(client, method)(path, headers=headers)
+
+    assert response.status_code in (404, 405)
+    assert "Deprecation" not in response.headers
+    paths = client.get("/api/openapi.json").json()["paths"]
+    assert not [p for p in paths if p.startswith(("/api/studies", "/api/share"))]

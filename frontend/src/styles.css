@@ -294,28 +294,6 @@ code {
   padding: 2px 5px;
 }
 
-.secondary-download {
-  margin-left: 8px;
-  background: #e6f0f4;
-  color: #12324a;
-}
-
-.share-actions {
-  display: grid;
-  gap: 14px;
-  margin-top: 14px;
-}
-
-.share-url {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.share-url input {
-  flex: 1 1 420px;
-}
-
 .table-wrap {
   overflow-x: auto;
 }
@@ -472,16 +450,6 @@ code {
   margin: 6px 0;
 }
 
-.log-block pre {
-  max-height: 360px;
-  overflow: auto;
-  border-radius: 14px;
-  background: #0f172a;
-  color: #dbeafe;
-  padding: 16px;
-  white-space: pre-wrap;
-}
-
 table {
   width: 100%;
   border-collapse: collapse;
@@ -493,19 +461,6 @@ th, td {
   border-bottom: 1px solid #e6eef2;
 }
 
-.status {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 6px 10px;
-  font-weight: 700;
-  background: #edf2f7;
-}
-
-.queued { color: #7a5200; background: #fff6d8; }
-.processing { color: #075985; background: #e0f2fe; }
-.completed { color: #166534; background: #dcfce7; }
-.failed { color: #991b1b; background: #fee2e2; }
-.canceled { color: #475467; background: #e5e7eb; }
 .muted { color: #667085; }
 
 @media (max-width: 720px) {

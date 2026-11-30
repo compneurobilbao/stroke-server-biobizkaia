@@ -13,10 +13,8 @@ COPY backend /app/backend
 # in backend/example_inputs. Nothing is offered unless EXAMPLE_INPUTS_DIR is set.
 COPY fixtures/data/mni_masks/lesion_left_medium.nii.gz fixtures/data/mni_masks/lesion_right_medium.nii.gz /app/backend/example_inputs/
 COPY worker /app/worker
-COPY processor_adapter /app/processor_adapter
 COPY orchestrator /app/orchestrator
 COPY contracts /app/contracts
-COPY external_processor /app/external_processor
 
 ENV PYTHONPATH=/app:/app/backend
 WORKDIR /app/backend

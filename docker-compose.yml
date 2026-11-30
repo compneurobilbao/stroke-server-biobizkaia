@@ -49,25 +49,8 @@ services:
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       STORAGE_ROOT: ${STORAGE_ROOT:-/app/data/studies}
-      ALLOWED_EXTENSIONS: ${ALLOWED_EXTENSIONS:-.nii,.nii.gz,.dcm,.zip,.tar,.tar.gz,.gz,.json,.txt}
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-1024}
-      PROCESSOR_NAME: ${PROCESSOR_NAME:-dummy-development-processor}
-      PROCESSOR_VERSION: ${PROCESSOR_VERSION:-0.1.0}
-      PROCESSOR_BACKEND: ${PROCESSOR_BACKEND:-dummy}
-      PROCESSOR_COMMAND: ${PROCESSOR_COMMAND:-python /app/external_processor/dummy_processor.py --input {input_dir} --output {output_dir} --study-id {study_id}}
-      COMPNEURO_CONTAINER_IMAGE: ${COMPNEURO_CONTAINER_IMAGE:-compneurobilbaolab/compneuro-anatproc:1.1}
-      COMPNEURO_PROJECT_MOUNT: ${COMPNEURO_PROJECT_MOUNT:-/project}
-      COMPNEURO_COMMAND: ${COMPNEURO_COMMAND:-bash /app/src/apreproc_launcher.sh}
-      PROCESSING_TIMEOUT_SECONDS: ${PROCESSING_TIMEOUT_SECONDS:-0}
       MAX_CONCURRENT_PROCESSING_JOBS: ${MAX_CONCURRENT_PROCESSING_JOBS:-1}
-      GENERATE_OUTPUT_ZIP: ${GENERATE_OUTPUT_ZIP:-true}
-      GENERATE_TECHNICAL_PDF: ${GENERATE_TECHNICAL_PDF:-true}
-      GENERATE_RENDERED_PNG: ${GENERATE_RENDERED_PNG:-true}
-      NIFTI_RENDERER: ${NIFTI_RENDERER:-slicer}
-      NIFTI_RENDER_MAX_FILES: ${NIFTI_RENDER_MAX_FILES:-50}
-      NIFTI_RENDER_TIMEOUT_SECONDS: ${NIFTI_RENDER_TIMEOUT_SECONDS:-300}
-      TECHNICAL_REPORT_FILENAME: ${TECHNICAL_REPORT_FILENAME:-technical_report.pdf}
-      BIDS_VALIDATE: ${BIDS_VALIDATE:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:5173}
       AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-change-me-in-production}
       # The API refuses the placeholder key above (or any key under 32 characters) unless
@@ -79,7 +62,6 @@ services:
       LOGIN_FAILURE_WINDOW_MINUTES: ${LOGIN_FAILURE_WINDOW_MINUTES:-15}
       # Networks trusted for X-Forwarded-For; empty = the Compose network the API is on.
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
-      SHARE_LINK_EXPIRE_HOURS: ${SHARE_LINK_EXPIRE_HOURS:-72}
       APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost}
       NOTIFICATIONS_EMAIL_ENABLED: ${NOTIFICATIONS_EMAIL_ENABLED:-true}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
@@ -130,12 +112,12 @@ services:
       timeout: 5s
       retries: 5
 
+  # Default-queue Celery worker, slim image without any processor. Pipeline runs go to the
+  # `pipelines` queue of pipeline-worker below.
   worker:
     build:
       context: .
-      dockerfile: ${WORKER_DOCKERFILE:-backend/Dockerfile}
-      args:
-        COMPNEURO_ANATPROC_REF: ${COMPNEURO_ANATPROC_REF:-a2f3e7c9523ed521c3f85f7dffde5ee8fb400842}
+      dockerfile: worker/Dockerfile
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://neuroimagen:neuroimagen@postgres:5432/neuroimagen}
@@ -143,27 +125,8 @@ services:
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       STORAGE_ROOT: ${STORAGE_ROOT:-/app/data/studies}
-      ALLOWED_EXTENSIONS: ${ALLOWED_EXTENSIONS:-.nii,.nii.gz,.dcm,.zip,.tar,.tar.gz,.gz,.json,.txt}
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-1024}
-      PROCESSOR_NAME: ${PROCESSOR_NAME:-dummy-development-processor}
-      PROCESSOR_VERSION: ${PROCESSOR_VERSION:-0.1.0}
-      PROCESSOR_BACKEND: ${PROCESSOR_BACKEND:-dummy}
-      # Extra variable names passed to the legacy processor besides its allowlist.
-      PROCESSOR_ENV_PASSTHROUGH: ${PROCESSOR_ENV_PASSTHROUGH:-}
-      PROCESSOR_COMMAND: ${PROCESSOR_COMMAND:-python /app/external_processor/dummy_processor.py --input {input_dir} --output {output_dir} --study-id {study_id}}
-      COMPNEURO_CONTAINER_IMAGE: ${COMPNEURO_CONTAINER_IMAGE:-compneurobilbaolab/compneuro-anatproc:1.1}
-      COMPNEURO_PROJECT_MOUNT: ${COMPNEURO_PROJECT_MOUNT:-/project}
-      COMPNEURO_COMMAND: ${COMPNEURO_COMMAND:-bash /app/src/apreproc_launcher.sh}
-      PROCESSING_TIMEOUT_SECONDS: ${PROCESSING_TIMEOUT_SECONDS:-0}
       MAX_CONCURRENT_PROCESSING_JOBS: ${MAX_CONCURRENT_PROCESSING_JOBS:-1}
-      GENERATE_OUTPUT_ZIP: ${GENERATE_OUTPUT_ZIP:-true}
-      GENERATE_TECHNICAL_PDF: ${GENERATE_TECHNICAL_PDF:-true}
-      GENERATE_RENDERED_PNG: ${GENERATE_RENDERED_PNG:-true}
-      NIFTI_RENDERER: ${NIFTI_RENDERER:-slicer}
-      NIFTI_RENDER_MAX_FILES: ${NIFTI_RENDER_MAX_FILES:-50}
-      NIFTI_RENDER_TIMEOUT_SECONDS: ${NIFTI_RENDER_TIMEOUT_SECONDS:-300}
-      TECHNICAL_REPORT_FILENAME: ${TECHNICAL_REPORT_FILENAME:-technical_report.pdf}
-      BIDS_VALIDATE: ${BIDS_VALIDATE:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:5173}
       APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost}
       NOTIFICATIONS_EMAIL_ENABLED: ${NOTIFICATIONS_EMAIL_ENABLED:-true}
@@ -202,14 +165,14 @@ services:
       - api
 
   # ---- Pipeline runs (card F0-15a). Everything below is opt-in: without
-  # `--profile pipelines` none of these services exists and the stack is exactly the
-  # legacy one. Enable with `COMPOSE_PROFILES=pipelines` (works with `make up`) or
+  # `--profile pipelines` none of these services exists. Enable with
+  # `COMPOSE_PROFILES=pipelines` (works with `make up`) or
   # `docker compose --profile pipelines up -d`; see docs/deployment.md.
 
   # Orchestrator worker: consumes ONLY the `pipelines` queue (run_pipeline and
-  # recover_pipeline_runs), so long pipeline runs never block legacy process_study
-  # uploads handled by `worker` on the default queue. It is the only service allowed
-  # to reach the docker-proxy: whoever controls it can create containers on the host.
+  # recover_pipeline_runs), separate from `worker` on the default queue. It is the only
+  # service allowed to reach the docker-proxy: whoever controls it can create containers
+  # on the host.
   pipeline-worker:
     profiles: ["pipelines"]
     build:

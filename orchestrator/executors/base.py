@@ -231,10 +231,10 @@ class StepInvocation:
     ``{tmp_dir}`` in its items are replaced by the backend's paths.
 
     ``timeout_seconds``: ``None`` means the granted wall time; ``0`` means no
-    limit (legacy adapters only).
+    limit.
 
-    ``env`` adds variables for legacy commands; contract variables
-    (step-contract.md 2.3) always win. ``inherit_env`` lets a legacy command see
+    ``env`` adds variables for local commands; contract variables
+    (step-contract.md 2.3) always win. ``inherit_env`` lets a local command see
     the worker's environment minus secrets; contract steps leave it ``False``.
     """
 
@@ -592,7 +592,7 @@ class Executor(abc.ABC):
         poll_interval: float = 1.0,
         timeout: float | None = None,
     ) -> JobStatus:
-        """Poll until the attempt finishes (convenience for tests and legacy paths)."""
+        """Poll until the attempt finishes (convenience for tests)."""
         deadline = None if timeout is None else time.monotonic() + timeout
         while True:
             status = self.poll(handle)

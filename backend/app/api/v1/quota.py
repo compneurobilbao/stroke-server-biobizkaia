@@ -1,8 +1,7 @@
 """Storage quota of a user (docs/data-model.md section 12.4, owner decision 4).
 
 Usage is computed by ``app.services.quota.storage_used``: every input file and every
-stored artefact of the user's live cases, the same figure the legacy endpoints and the
-users endpoint report since the legacy cut-over (migration 0012).
+stored artefact of the user's live cases, the same figure the users endpoint reports.
 """
 
 from __future__ import annotations

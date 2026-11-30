@@ -59,7 +59,6 @@ class User(Base):
         Boolean, default=True, nullable=False
     )
 
-    studies = relationship("Study", back_populates="owner")
     audit_events = relationship("AuditEvent", back_populates="actor_user")
     share_links = relationship("ShareLink", back_populates="created_by")
     notifications = relationship("Notification", back_populates="recipient")

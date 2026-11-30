@@ -1,7 +1,7 @@
 name: e2e real stack
 
 # Card F0-31a: the case wizard (both modes) driven by Playwright against the real Docker Compose
-# stack, with nothing mocked: postgres, redis, api, the legacy worker, the frontend and the
+# stack, with nothing mocked: postgres, redis, api, the default worker, the frontend and the
 # reverse proxy, plus the `pipelines` profile (pipeline-worker, beat, docker-proxy) with the
 # docker executor. The steps are built exactly as in e2e-stroke-lnm (this repository's steps and
 # the external ones at the pinned commits), pushed to a throwaway registry to obtain image
@@ -21,7 +21,6 @@ on:
       - "backend/**"
       - "worker/**"
       - "orchestrator/**"
-      - "processor_adapter/**"
       - "contracts/**"
       - "pipelines/**"
       - "steps/**"
@@ -37,7 +36,6 @@ on:
       - "backend/**"
       - "worker/**"
       - "orchestrator/**"
-      - "processor_adapter/**"
       - "contracts/**"
       - "pipelines/**"
       - "steps/**"

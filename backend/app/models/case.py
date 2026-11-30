@@ -76,7 +76,6 @@ class Case(Base):
         enum_check("cases", "sex", [e.value for e in Sex]),
         enum_check("cases", "deployment_profile", [e.value for e in DeploymentProfile]),
         UniqueConstraint("subject_label", name="uq_cases_subject_label"),
-        UniqueConstraint("legacy_study_id", name="uq_cases_legacy_study_id"),
         Index("ix_cases_owner_user_id_created_at", "owner_user_id", "created_at"),
         Index("ix_cases_deleted_at", "deleted_at"),
     )
@@ -108,10 +107,8 @@ class Case(Base):
     keep_forever: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
-    # Back-filled rows only (equal to id); dropped by migration 0014.
-    legacy_study_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("studies.id"))
-    # Fields used only by the legacy aliases (section 10.4); NULL for cases never touched
-    # by an alias.
+    # Leftover fields of cases back-filled from the removed legacy ``studies`` flow
+    # (docs/data-model.md section 10); NULL for every other case.
     legacy_attributes: Mapped[dict | None] = mapped_column(JSONType)
 
     input_files = relationship("InputFile", back_populates="case")

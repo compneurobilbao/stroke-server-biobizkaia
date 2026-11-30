@@ -1,8 +1,7 @@
 """The ``subprocess`` executor: a local command on the worker host (POSIX only).
 
-Used for steps installed locally (e.g. an SDK step run outside its image) and for
-the legacy dummy and anatproc adapters during migration (ADR-0003). There is no
-container, so the contract paths are per-attempt host directories::
+Used for steps installed locally (e.g. an SDK step run outside its image; ADR-0003).
+There is no container, so the contract paths are per-attempt host directories::
 
     <work_dir>/in/       staged inputs and params.json      (container: /in)
     <work_dir>/out/      empty at start                      (container: /out)
@@ -78,7 +77,7 @@ STATE_DIR = ".executor"
 LOG_FILE = "step.log"
 RESERVED_OUT = {"provenance.json", "error.json", "extra"}
 
-# Worker variables never passed to legacy commands, even with inherit_env.
+# Worker variables never passed to local commands, even with inherit_env.
 SECRET_ENV = re.compile(
     r"(PASSWORD|SECRET|TOKEN|CREDENTIAL|PRIVATE|_KEY$|^DATABASE_URL$|^CELERY_|^SMTP_|^AUTH_|^REDIS_)",
     re.IGNORECASE,

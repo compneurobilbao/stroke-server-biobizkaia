@@ -82,7 +82,6 @@ export function Layout() {
         {user && (
           <div className="subnav">
             <nav className="main-nav" aria-label={t('nav.label')}>
-              <NavLink to="/studies">{t('nav.studies')}</NavLink>
               <NavLink to="/cases">{t('nav.cases')}</NavLink>
               <NavLink to="/notifications">{t('nav.notifications')}</NavLink>
               <NavLink to="/about">{t('nav.about')}</NavLink>

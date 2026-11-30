@@ -24,8 +24,13 @@ def test_pipeline_tasks_route_to_pipelines_queue():
     assert _queue("worker.tasks.recover_pipeline_runs") == "pipelines"
 
 
-def test_legacy_task_stays_on_default_queue():
-    assert _queue("worker.tasks.process_study") == celery_app.conf.task_default_queue
+def test_only_pipeline_tasks_are_registered():
+    """The legacy ``process_study`` and ``recover_legacy_runs`` tasks are gone (LEGACY-01)."""
+    import worker.tasks  # noqa: F401  (registers the tasks)
+
+    names = {name for name in celery_app.tasks if name.startswith("worker.")}
+    assert names == {"worker.tasks.run_pipeline", "worker.tasks.recover_pipeline_runs"}
+    assert set(celery_app.conf.beat_schedule) == {"recover-pipeline-runs"}
 
 
 def test_beat_schedules_recovery_task_that_is_routed():
@@ -54,10 +59,21 @@ def test_pipeline_services_are_behind_the_pipelines_profile(compose):
             assert "profiles" not in svc, f"{name} must stay in the default stack"
 
 
-def test_legacy_worker_is_unchanged_and_not_on_executor_net(compose):
+def test_default_worker_builds_the_slim_image_and_is_not_on_executor_net(compose):
     worker = compose["worker"]
+    assert worker["build"] == {"context": ".", "dockerfile": "worker/Dockerfile"}
     assert "-Q" not in worker["command"]
     assert "executor-net" not in worker.get("networks", [])
+
+
+def test_no_legacy_processor_settings_in_compose_or_env_example(compose):
+    """The legacy processor (dummy / compneuro-anatproc) and its settings are removed."""
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    for service in compose.values():
+        for key in service.get("environment") or {}:
+            assert not key.startswith(("PROCESSOR_", "COMPNEURO_")), key
+    for key in ("PROCESSOR_", "COMPNEURO_", "WORKER_DOCKERFILE"):
+        assert key not in example, key
 
 
 def test_pipeline_worker_consumes_only_pipelines_queue(compose):

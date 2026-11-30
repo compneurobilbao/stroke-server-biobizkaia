@@ -17,9 +17,6 @@ class AuditEvent(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    study_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("studies.id"), index=True
-    )
     case_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("cases.id"), index=True
     )
@@ -39,5 +36,4 @@ class AuditEvent(Base):
     )
     ip_address: Mapped[str | None] = mapped_column(String(64))
 
-    study = relationship("Study", back_populates="audit_events")
     actor_user = relationship("User", back_populates="audit_events")

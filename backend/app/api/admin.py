@@ -16,21 +16,21 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.models.case import Case
-from app.models.pipeline_run import LEGACY_PIPELINE_ID, PipelineRun, StepRun
+from app.models.pipeline_run import PipelineRun, RunSlot, StepRun
 from app.models.user import User, UserRole
 from app.schemas.admin import (
     AdminDashboardRead,
+    AdminFailedStepRead,
     AdminQueueSummary,
     AdminServiceHealth,
     AdminStorageSummary,
     AdminUserSummary,
 )
-from app.services import legacy_studies as legacy
 from app.services.auth import (
     require_admin,
 )
 from app.services.quota import storage_used
-from app.services.storage import LocalStudyStorage
+from app.services.retention import NO_RUN_STATUS
 
 router = APIRouter()
 
@@ -46,17 +46,16 @@ def admin_dashboard(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AdminDashboardRead:
-    # Legacy view over the run tables (docs/data-model.md 10.4): a study is a case of the
-    # legacy profile, its status is its latest run's, mapped; a job is an attempt of a
-    # legacy run. Cases and runs of /api/v1 are not counted here.
-    studies_by_status = _studies_by_status(db)
-    jobs_by_status = _jobs_by_status(db)
+    """Operational summary over the case/run model: cases by the status of their latest
+    run, step attempts by status, storage, users and service health."""
+    cases_by_status = _cases_by_status(db)
+    step_runs_by_status = _step_runs_by_status(db)
     worker_stats, worker_error = _inspect_worker_stats()
     worker_capacity = _worker_capacity(settings, worker_stats)
     queue = AdminQueueSummary(
-        queued=jobs_by_status.get("queued", 0),
-        processing=jobs_by_status.get("processing", 0),
-        failed=jobs_by_status.get("failed", 0),
+        queued=step_runs_by_status.get("queued", 0),
+        processing=step_runs_by_status.get("running", 0),
+        failed=step_runs_by_status.get("failed", 0),
         worker_replicas=worker_capacity["worker_replicas"],
         worker_concurrency=worker_capacity["worker_concurrency"],
         processing_capacity=worker_capacity["processing_capacity"],
@@ -66,18 +65,23 @@ def admin_dashboard(
     users = _user_summary(db)
     storage = _storage_summary(settings.storage_root, storage_used(db, None))
     services = _service_health(db, settings, worker_stats, worker_error)
-    case_store = LocalStudyStorage(settings.storage_root)
-    recent_failed_jobs = [
-        legacy.job_read(step, case_id, case_store)
-        for step, case_id in db.execute(
-            select(StepRun, PipelineRun.case_id)
+    recent_failed_steps = [
+        AdminFailedStepRead(
+            step_run_id=step.id,
+            pipeline_run_id=step.pipeline_run_id,
+            case_id=case_id,
+            slot=slot,
+            attempt=step.attempt,
+            failure_code=step.failure_code,
+            failure_message=step.failure_message,
+            queued_at=step.queued_at,
+            finished_at=step.finished_at,
+        )
+        for step, case_id, slot in db.execute(
+            select(StepRun, PipelineRun.case_id, RunSlot.slot)
             .join(PipelineRun, PipelineRun.id == StepRun.pipeline_run_id)
-            .where(
-                StepRun.status == "failed",
-                PipelineRun.pipeline_id == LEGACY_PIPELINE_ID,
-                # attempts closed because a newer one replaced them are not failures
-                StepRun.failure_code.is_distinct_from(legacy.STALE_ATTEMPT_CODE),
-            )
+            .join(RunSlot, RunSlot.id == StepRun.run_slot_id)
+            .where(StepRun.status == "failed")
             .order_by(StepRun.queued_at.desc())
             .limit(5)
         ).all()
@@ -87,17 +91,17 @@ def admin_dashboard(
         generated_at=datetime.utcnow(),
         queue=queue,
         users=users,
-        studies_by_status=studies_by_status,
-        jobs_by_status=jobs_by_status,
+        cases_by_status=cases_by_status,
+        step_runs_by_status=step_runs_by_status,
         storage=storage,
         services=services,
-        recent_failed_jobs=recent_failed_jobs,
+        recent_failed_steps=recent_failed_steps,
         alerts=alerts,
     )
 
 
-def _studies_by_status(db: Session) -> dict[str, int]:
-    """Non-deleted legacy cases by the mapped status of their latest run."""
+def _cases_by_status(db: Session) -> dict[str, int]:
+    """Non-deleted cases by the status of their latest run (``no_run`` without runs)."""
     ranked = select(
         PipelineRun.case_id,
         PipelineRun.status,
@@ -112,30 +116,19 @@ def _studies_by_status(db: Session) -> dict[str, int]:
         select(ranked.c.status, func.count())
         .select_from(Case)
         .outerjoin(ranked, and_(ranked.c.case_id == Case.id, ranked.c.rn == 1))
-        .where(
-            Case.deleted_at.is_(None),
-            Case.deployment_profile == legacy.LEGACY_PROFILE,
-        )
+        .where(Case.deleted_at.is_(None))
         .group_by(ranked.c.status)
     ).all()
-    counts: dict[str, int] = {}
-    for status, count in rows:
-        key = legacy.STUDY_STATUS[status] if status else legacy.NO_RUN_STATUS
-        counts[key] = counts.get(key, 0) + count
-    return counts
+    return {(status or NO_RUN_STATUS): count for status, count in rows}
 
 
-def _jobs_by_status(db: Session) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for status, count in db.execute(
-        select(StepRun.status, func.count())
-        .join(PipelineRun, PipelineRun.id == StepRun.pipeline_run_id)
-        .where(PipelineRun.pipeline_id == LEGACY_PIPELINE_ID)
-        .group_by(StepRun.status)
-    ).all():
-        key = legacy.STUDY_STATUS[status]
-        counts[key] = counts.get(key, 0) + count
-    return counts
+def _step_runs_by_status(db: Session) -> dict[str, int]:
+    return {
+        status: count
+        for status, count in db.execute(
+            select(StepRun.status, func.count()).group_by(StepRun.status)
+        ).all()
+    }
 
 
 def _user_summary(db: Session) -> AdminUserSummary:
@@ -170,7 +163,7 @@ def _user_summary(db: Session) -> AdminUserSummary:
     )
 
 
-def _storage_summary(root: Path, studies_bytes: int) -> AdminStorageSummary:
+def _storage_summary(root: Path, used_bytes: int) -> AdminStorageSummary:
     root = Path(root)
     exists = root.exists()
     disk_path = root if exists else root.parent
@@ -187,7 +180,7 @@ def _storage_summary(root: Path, studies_bytes: int) -> AdminStorageSummary:
     return AdminStorageSummary(
         root=str(root),
         exists=exists,
-        studies_bytes=studies_bytes,
+        used_bytes=used_bytes,
         disk_total_bytes=disk_total,
         disk_used_bytes=disk_used,
         disk_free_bytes=disk_free,
@@ -291,9 +284,9 @@ def _dashboard_alerts(
 ) -> list[str]:
     alerts = []
     if queue.failed:
-        alerts.append(f"{queue.failed} failed job(s) require review")
+        alerts.append(f"{queue.failed} failed step attempt(s) require review")
     if queue.queued:
-        alerts.append(f"{queue.queued} job(s) waiting in the queue")
+        alerts.append(f"{queue.queued} step attempt(s) waiting in the queue")
     if (
         storage.disk_total_bytes
         and storage.disk_free_bytes / storage.disk_total_bytes < 0.1

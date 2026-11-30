@@ -1,9 +1,7 @@
 """BIDS case store: raw tree, per-step derivatives, run provenance (card F0-17, ADR-0005).
 
-Two parts live here. ``prepare_single_subject_t1w_bids`` is the legacy single-study
-layout and is kept unchanged. Everything below the "Case store" heading implements the
-layout of decision D5 and docs/contracts/provenance.md section 5 on top of
-``LocalStudyStorage``:
+This module implements the layout of decision D5 and docs/contracts/provenance.md
+section 5 on top of ``LocalStudyStorage``:
 
     <case>/rawdata/                                   BIDS raw dataset
     <case>/runs/<run>/derivatives/<step>-<ver>/       BIDS derivative dataset per step
@@ -26,7 +24,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -35,54 +32,6 @@ from typing import Any
 from uuid import UUID
 
 from app.services.storage import LocalStudyStorage
-
-
-@dataclass(frozen=True)
-class BidsStudyPaths:
-    bids_project_dir: Path
-    bids_data_dir: Path
-    t1w_path: Path
-    participants_path: Path
-    dataset_description_path: Path
-
-
-def prepare_single_subject_t1w_bids(
-    storage: LocalStudyStorage,
-    study_id: UUID,
-    source_file: Path,
-    bids_subject_id: str,
-) -> BidsStudyPaths:
-    bids_data_dir = storage.bids_data_dir(study_id)
-    subject_anat_dir = bids_data_dir / bids_subject_id / "anat"
-    subject_anat_dir.mkdir(parents=True, exist_ok=True)
-
-    t1w_path = subject_anat_dir / f"{bids_subject_id}_T1w.nii.gz"
-    shutil.copy2(source_file, t1w_path)
-
-    participants_path = bids_data_dir / "participants.tsv"
-    participants_path.write_text(f"participant_id\n{bids_subject_id}\n", encoding="utf-8")
-
-    dataset_description_path = bids_data_dir / "dataset_description.json"
-    dataset_description_path.write_text(
-        json.dumps(
-            {
-                "Name": "neuroimagen-server-biocruces study",
-                "BIDSVersion": "1.11.1",
-                "DatasetType": "raw",
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-    return BidsStudyPaths(
-        bids_project_dir=storage.bids_project_dir(study_id),
-        bids_data_dir=bids_data_dir,
-        t1w_path=t1w_path,
-        participants_path=participants_path,
-        dataset_description_path=dataset_description_path,
-    )
 
 
 # ----------------------------------------------------------------------------------

@@ -1,11 +1,8 @@
 # Slim orchestrator worker (card F0-15): platform code only, no processor inside.
 #
 # Pipeline steps run as their own containers through the docker executor (socket
-# proxy, docs/deployment.md) or on the HPC; this image only orchestrates. It has
-# neither the dummy development processor nor compneuro-anatproc, so legacy
-# studies cannot be processed by it: deployments that still accept legacy uploads
-# keep WORKER_DOCKERFILE=worker/Dockerfile.compneuro (or backend/Dockerfile for
-# the dummy processor). Select this image with WORKER_DOCKERFILE=worker/Dockerfile.
+# proxy, docs/deployment.md) or on the HPC; this image only orchestrates. Used by the
+# `worker`, `pipeline-worker` and `beat` services of docker-compose.yml.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -20,8 +17,6 @@ COPY backend /app/backend
 COPY worker /app/worker
 COPY orchestrator /app/orchestrator
 COPY contracts /app/contracts
-# The legacy task module imports the adapter package; its processors are not installed.
-COPY processor_adapter /app/processor_adapter
 
 ENV PYTHONPATH=/app:/app/backend
 WORKDIR /app/backend

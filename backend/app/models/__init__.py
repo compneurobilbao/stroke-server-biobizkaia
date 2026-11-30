@@ -11,10 +11,8 @@ from app.models.pipeline_run import (
     StepRun,
 )
 from app.models.preset_setting import PresetSetting
-from app.models.processing_job import ProcessingJob
 from app.models.reference_bundle import ReferenceBundle, SlotImplementationSetting
 from app.models.share_link import ShareLink
-from app.models.study import Study, StudyStatus
 from app.models.user import SYSTEM_USER_ID, User, UserRole
 
 __all__ = [
@@ -25,7 +23,6 @@ __all__ = [
     "Notification",
     "PipelineRun",
     "PresetSetting",
-    "ProcessingJob",
     "ReferenceBundle",
     "Report",
     "RunInput",
@@ -35,8 +32,6 @@ __all__ = [
     "ShareLink",
     "SlotImplementationSetting",
     "StepRun",
-    "Study",
-    "StudyStatus",
     "SYSTEM_USER_ID",
     "User",
     "UserRole",

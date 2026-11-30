@@ -1,7 +1,7 @@
 """Executors run one step attempt on a backend (ADR-0003).
 
 ``base`` defines the interface and the data types shared by every backend;
-``subprocess`` runs a local command (locally installed steps and legacy adapters);
+``subprocess`` runs a local command (locally installed steps);
 ``docker`` runs a sibling container through a restricted socket proxy.
 """
 

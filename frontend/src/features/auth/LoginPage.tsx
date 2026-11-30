@@ -13,7 +13,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
-  if (user) return <Navigate to="/studies" replace />;
+  if (user) return <Navigate to="/cases" replace />;
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

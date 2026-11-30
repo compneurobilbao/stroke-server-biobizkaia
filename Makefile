@@ -1,4 +1,4 @@
-.PHONY: e2e up down logs test test-steps lint format migrate seed clean smoke check-docs check-secrets frontend-rebuild rebuild create-admin backup restore ops-backup ops-restore retention-dry-run retention-execute seed-implementations
+.PHONY: up down logs test test-steps lint format migrate seed clean smoke check-docs check-secrets frontend-rebuild rebuild create-admin backup restore ops-backup ops-restore retention-dry-run retention-execute seed-implementations purge-legacy-cases
 
 WORKER_REPLICAS ?=
 DAYS ?= 90
@@ -37,10 +37,10 @@ test-steps:
 	python -m pytest steps -q
 
 lint:
-	ruff check backend worker processor_adapter orchestrator tests
+	ruff check backend worker orchestrator tests
 
 format:
-	ruff format backend worker processor_adapter orchestrator tests
+	ruff format backend worker orchestrator tests
 
 migrate:
 	docker compose exec api alembic upgrade head
@@ -61,12 +61,11 @@ PROFILE ?= deployment
 seed-implementations:
 	docker compose exec api python -m app.cli.seed_implementations --profile "$(PROFILE)" $(ARGS)
 
-backup:
-	sh ./scripts/backup.sh
+# The old studies-only backup/restore scripts are removed (LEGACY-01); `make backup` and
+# `make restore` now run the deployment backup and restore below.
+backup: ops-backup
 
-restore:
-	test -n "$(BACKUP_DIR)" || (echo "Usage: make restore BACKUP_DIR=backups/<timestamp> CONFIRM_RESTORE=YES_I_UNDERSTAND"; exit 1)
-	BACKUP_DIR="$(BACKUP_DIR)" CONFIRM_RESTORE="$(CONFIRM_RESTORE)" sh ./scripts/restore.sh
+restore: ops-restore
 
 # Deployment backup and restore (card OPS-01, docs/operations/backup-restore.md): runs while the
 # application runs, covers cases, runs and outputs, leaves the reference bundle payloads out unless
@@ -78,6 +77,11 @@ ops-backup:
 ops-restore:
 	test -n "$(BACKUP)" || (echo "Usage: make ops-restore BACKUP=backups/stroke-server-backup-<timestamp> [ARGS=--force]"; exit 1)
 	bash ./scripts/ops/restore.sh $(ARGS) "$(BACKUP)"
+
+# Delete the cases that came from the removed legacy studies flow (LEGACY-01,
+# docs/deployment.md). Dry run by default; ARGS=--yes deletes. Take a backup first.
+purge-legacy-cases:
+	docker compose exec api python -m app.cli.purge_legacy_cases $(ARGS)
 
 seed:
 	./scripts/seed.sh
@@ -95,8 +99,3 @@ check-docs:
 
 check-secrets:
 	./scripts/check-no-secrets.sh
-
-# End-to-end test against a running instance with a public OpenNeuro T1w (CC0).
-# Needs E2E_EMAIL and E2E_PASSWORD of a dedicated test account; E2E_BASE_URL defaults to http://localhost.
-e2e:
-	python3 scripts/e2e_openneuro_t1w.py

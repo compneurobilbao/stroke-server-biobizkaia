@@ -85,31 +85,9 @@ class Settings(BaseSettings):
     # above unless they already carry credentials. Empty = Redis without a password.
     redis_password: str = ""
     storage_root: Path = Path("/app/data/studies")
-    allowed_extensions: str = ".nii,.nii.gz,.dcm,.zip,.tar,.tar.gz,.gz,.json,.txt"
     max_upload_size_mb: int = 1024
-    processor_command: str = (
-        "python /app/external_processor/dummy_processor.py "
-        "--input {input_dir} --output {output_dir} --study-id {study_id}"
-    )
-    processor_backend: str = "dummy"
-    processor_name: str = "dummy-development-processor"
-    processor_version: str | None = "0.1.0"
-    compneuro_container_image: str = "compneurobilbaolab/compneuro-anatproc:1.1"
-    compneuro_project_mount: Path = Path("/project")
-    compneuro_command: str = "bash /app/src/apreproc_launcher.sh"
-    processing_timeout_seconds: int = 0
+    # Fallback worker concurrency shown by the admin dashboard when no worker answers.
     max_concurrent_processing_jobs: int = 1
-    # Recovery of legacy attempts left without a live worker task (worker/legacy_recovery.py).
-    legacy_recovery_queued_minutes: int = 30
-    legacy_recovery_running_hours: int = 6
-    generate_output_zip: bool = True
-    generate_technical_pdf: bool = True
-    generate_rendered_png: bool = True
-    nifti_renderer: str = "slicer"
-    nifti_render_max_files: int = 50
-    nifti_render_timeout_seconds: int = 300
-    technical_report_filename: str = "technical_report.pdf"
-    bids_validate: bool = False
     cors_origins: str = "http://localhost,http://localhost:5173"
     auth_secret_key: str = DEFAULT_AUTH_SECRET_KEY
     # Explicit opt-in that lets the API start with the placeholder or a short signing key.
@@ -124,7 +102,6 @@ class Settings(BaseSettings):
     login_max_failed_attempts: int = 5
     login_max_failed_attempts_per_account: int = 50
     login_failure_window_minutes: int = 15
-    share_link_expire_hours: int = 72
     retention_enabled: bool = False
     retention_days: int = 90
     app_public_base_url: str = "http://localhost"
@@ -139,6 +116,9 @@ class Settings(BaseSettings):
     # example files. Empty = off. Never point it at real data.
     example_inputs_dir: str = ""
 
+    # Unknown keys are ignored, so a .env that still sets variables of removed features
+    # (for example the legacy PROCESSOR_* / COMPNEURO_* settings, docs/deployment.md)
+    # keeps working.
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
@@ -166,14 +146,6 @@ class Settings(BaseSettings):
             self.celery_result_backend, self.redis_password
         )
         return self
-
-    @property
-    def allowed_extension_list(self) -> list[str]:
-        return [
-            item.strip().lower()
-            for item in self.allowed_extensions.split(",")
-            if item.strip()
-        ]
 
     @property
     def max_upload_size_bytes(self) -> int:
