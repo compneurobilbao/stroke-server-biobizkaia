@@ -23,13 +23,25 @@ const FILES: Record<string, { type: string; bytes: () => Buffer }> = {
 
 interface Seen {
   downloads: { url: string; authorization: string | undefined }[];
+  templates: { url: string; authorization: string | undefined }[];
   external: string[];
 }
 
-/** Serves the artefact list and downloads of run r1 from memory on top of the shared mocked API. */
-async function serveArtefacts(page: Page, ids: string[]): Promise<Seen> {
-  const seen: Seen = { downloads: [], external: [] };
+/**
+ * Serves the artefact list and downloads of run r1 from memory on top of the shared mocked API.
+ * With `template`, `GET /api/v1/viewer/template` serves a synthetic background; otherwise the
+ * shared mock answers 404, as a server without a `viewer-template` bundle does.
+ */
+async function serveArtefacts(page: Page, ids: string[], options: { template?: boolean } = {}): Promise<Seen> {
+  const seen: Seen = { downloads: [], templates: [], external: [] };
   await installMockApi(page);
+  if (options.template) {
+    await page.route('**/api/v1/viewer/template', (route) => {
+      const request = route.request();
+      seen.templates.push({ url: request.url(), authorization: request.headers().authorization });
+      return route.fulfill({ status: 200, contentType: 'application/gzip', body: syntheticTemplate() });
+    });
+  }
   await page.route('**/api/v1/runs/r1/artifacts', (route) =>
     route.fulfill({
       status: 200,
@@ -72,6 +84,7 @@ test.describe('read-only viewer (mocked API)', () => {
 
     await expect(layout(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     await expect(layout(page)).toHaveAttribute('data-layers', 'template,lesion,disconnection');
+    await expect(layout(page)).toHaveAttribute('data-background', 'ct');
     await expect(page.getByRole('group', { name: /Background: CT in MNI space/ })).toBeVisible();
     await expect(page.getByTestId('no-template')).toHaveCount(0);
     const box = await canvas(page).boundingBox();
@@ -102,6 +115,11 @@ test.describe('read-only viewer (mocked API)', () => {
       }
     };
 
+    // The lesion mask is binary: show/hide and opacity, no threshold.
+    const lesion = page.getByRole('group', { name: /Lesion mask/ });
+    await expect(lesion.getByRole('slider', { name: 'Opacity of Lesion mask' })).toBeVisible();
+    await expect(lesion.getByRole('slider', { name: /Threshold/ })).toHaveCount(0);
+
     await overlays(false);
     await expect.poll(shot, { timeout: 10_000 }).not.toBe('');
     const without = await shot();
@@ -124,7 +142,39 @@ test.describe('read-only viewer (mocked API)', () => {
     await page.goto('/runs/r1/view');
     await expect(layout(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     await expect(layout(page)).toHaveAttribute('data-layers', 'lesion,disconnection');
+    await expect(layout(page)).toHaveAttribute('data-background', 'none');
     await expect(page.getByTestId('no-template')).toContainText('No anatomical background');
+  });
+
+  test('without a CT in MNI space the server MNI template is the background, with a Show checkbox', async ({ page }) => {
+    const seen = await serveArtefacts(page, ['art-lesion', 'art-map'], { template: true });
+    await page.goto('/runs/r1/view');
+    await expect(layout(page)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
+    await expect(layout(page)).toHaveAttribute('data-layers', 'template,lesion,disconnection');
+    await expect(layout(page)).toHaveAttribute('data-background', 'mni');
+    await expect(page.getByTestId('no-template')).toHaveCount(0);
+
+    // Same authentication rule as the artefacts: bearer header, nothing in the URL.
+    expect(seen.templates).toHaveLength(1);
+    expect(seen.templates[0].authorization).toBe('Bearer e2e-token');
+    expect(new URL(seen.templates[0].url).search).toBe('');
+
+    const background = page.getByRole('group', { name: /Background: MNI152 template/ });
+    const show = background.getByRole('checkbox', { name: 'Show' });
+    await expect(show).toBeChecked();
+    await expect(background.getByRole('slider', { name: /Threshold/ })).toHaveCount(0);
+
+    const shot = async () => (await canvas(page).screenshot()).toString('base64');
+    await expect.poll(shot, { timeout: 10_000 }).not.toBe('');
+    const withBackground = await shot();
+    await show.uncheck();
+    await expect.poll(shot, { message: 'hiding the background changes the picture', timeout: 10_000 }).not.toBe(
+      withBackground,
+    );
+    await show.check();
+    await expect(show).toBeChecked();
+
+    expect(seen.external, 'requests to other origins').toEqual([]);
   });
 
   test('the Spanish interface has the viewer text', async ({ page }) => {

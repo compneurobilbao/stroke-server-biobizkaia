@@ -817,6 +817,7 @@ Roles: `admin`, `researcher` (current); `reviewer` (clinician), `coordinator`, `
 | Cancel run | all | own | no | no | no |
 | Resume or retry run | all | own | no | no | no |
 | Download artefacts (viewer) | all | own | granted | granted | no |
+| Download the viewer background template (reference data, no case data) | yes | yes | yes | yes | no |
 | Download unsealed report | all | own | granted | granted | no |
 | Create or revoke share link | all | own | no | no | no |
 | Read a shared report through a valid token (unauthenticated) | — | — | — | — | — |

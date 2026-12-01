@@ -18,9 +18,16 @@ export interface LayerSpec {
 }
 
 /**
+ * Where the background comes from: the run's own CT in MNI space, the MNI152 template that the
+ * server serves from its `viewer-template` reference bundle, or nothing.
+ */
+export type BackgroundSource = 'ct' | 'mni' | 'none';
+
+/**
  * Layers the viewer can show for a run: the first artefact of each supported type.
- * The background is the run's own `ct_mni` when the normalisation produced one; no template
- * is bundled with the application (see README.md in this folder), so otherwise there is no background.
+ * The background is the run's own `ct_mni` when the normalisation produced one; otherwise the
+ * viewer asks the server for its MNI template (`GET /v1/viewer/template`), which is never part of
+ * the application itself (see README.md in this folder).
  */
 export function selectLayers(artifacts: Artifact[]): LayerSpec[] {
   const specs: LayerSpec[] = [];
@@ -29,6 +36,11 @@ export function selectLayers(artifacts: Artifact[]): LayerSpec[] {
     if (artifact) specs.push({ kind, artifact });
   }
   return specs;
+}
+
+/** The run needs the server's MNI template when it has overlays but no `ct_mni` background. */
+export function needsServerTemplate(specs: LayerSpec[]): boolean {
+  return specs.some((spec) => spec.kind !== 'template') && !specs.some((spec) => spec.kind === 'template');
 }
 
 /** NiiVue infers the format from the file name; name the in-memory bytes by their gzip magic number. */

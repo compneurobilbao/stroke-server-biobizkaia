@@ -5257,6 +5257,35 @@
           "runs"
         ]
       }
+    },
+    "/api/v1/viewer/template": {
+      "get": {
+        "description": "Anatomical background of the viewer (bundle type ``viewer-template``): an image on the\nplatform's working grid (MNI152NLin6Asym, 2 mm, 91 x 109 x 91). 404 when the deployment\nhas none.",
+        "operationId": "get_viewer_template_api_v1_viewer_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/gzip": {}
+            },
+            "description": "The gzipped NIfTI-1 background image. Headers `X-Bundle-Id` and `X-Bundle-Version` name the bundle it comes from."
+          },
+          "404": {
+            "description": "No viewer template is registered in this deployment."
+          },
+          "503": {
+            "description": "The registered template fails verification."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Viewer Template",
+        "tags": [
+          "viewer"
+        ]
+      }
     }
   }
 }

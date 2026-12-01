@@ -140,7 +140,7 @@ Para obtener los resultados:
 
 - **Informes**: **Descargar informe PDF**.
 - **Artefactos**: una tabla con **Salida**, **Tipo** y **Tamaño** y un botón **Descargar** por archivo (el mapa funcional, la tabla de tractos, el perfil COGNET, los archivos de control de calidad, etc.). Los artefactos que proceden del ejemplo sintético llevan la etiqueta **sintético**.
-- **Ver imágenes** abre un visor de solo lectura con la máscara de lesión y el mapa de desconexión como capas (**Mostrar**, **Opacidad**, **Umbral**). Si la ejecución no tiene un TAC en espacio MNI, no se muestra fondo anatómico.
+- **Ver imágenes** abre un visor de solo lectura con la máscara de lesión y el mapa de desconexión como capas. Cada capa tiene **Mostrar** y **Opacidad**; el mapa de desconexión tiene además **Umbral**. La máscara de lesión es binaria (todos los vóxeles de la máscara se dibujan en un solo color), por lo que no tiene umbral. El fondo es el TAC en espacio MNI cuando la ejecución lo tiene; si no, y el servidor tiene instalada la plantilla MNI152, el fondo es esa plantilla (**Fondo: plantilla MNI152**), con su propia casilla **Mostrar**, activada por defecto. Si no hay ninguno de los dos, las capas se dibujan sobre fondo negro y el visor indica que no se muestra fondo anatómico.
 - **Abrir caso** vuelve al caso.
 
 Puede detener una ejecución con **Cancelar ejecución**; se detiene tras el paso actual.

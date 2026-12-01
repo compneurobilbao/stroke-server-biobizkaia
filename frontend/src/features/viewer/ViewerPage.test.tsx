@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
@@ -40,6 +40,7 @@ const art = (id: string, type: string, synthetic = false) => ({
   synthetic,
 });
 
+// Without a 'GET /v1/viewer/template' route the mocked API answers 404: no template registered.
 function routes(artifacts: unknown[]) {
   return {
     'GET /v1/runs/r1/artifacts': () => jsonResponse(artifacts),
@@ -81,6 +82,8 @@ describe('viewer page', () => {
 
     const downloads = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/download'));
     expect(downloads).toHaveLength(3);
+    // The run's own CT is the background: the server template is not even requested.
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/viewer/template'))).toHaveLength(0);
     for (const [url, init] of downloads) {
       expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer jwt-123');
       expect(String(url)).not.toContain('jwt-123');
@@ -125,6 +128,86 @@ describe('viewer page', () => {
 
     // The background has no threshold control.
     expect(screen.queryByRole('slider', { name: /Threshold of Background/ })).not.toBeInTheDocument();
+  });
+
+  it('uses the server MNI template as the first layer when the run has no CT in MNI space', async () => {
+    const engine = fakeEngine();
+    const { fetchMock } = mockApi({
+      routes: {
+        ...routes([art('l1', 'lesion_mask_mni'), art('d1', 'fdisconnection_map')]),
+        'GET /v1/viewer/template': () => new Response(GZIP.slice(), { status: 200 }),
+      },
+    });
+    renderViewer();
+
+    await waitFor(() => expect(engine.load).toHaveBeenCalledTimes(1));
+    expect(engine.load.mock.calls[0][0].map((layer) => [layer.kind, layer.name])).toEqual([
+      ['template', 'template.nii.gz'],
+      ['lesion', 'lesion.nii.gz'],
+      ['disconnection', 'disconnection.nii.gz'],
+    ]);
+    const request = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/v1/viewer/template'));
+    expect((request?.[1]?.headers as Record<string, string>).Authorization).toBe('Bearer jwt-123');
+
+    const background = await screen.findByRole('group', { name: /Background: MNI152 template/ });
+    expect(screen.queryByTestId('no-template')).not.toBeInTheDocument();
+    // The background has a Show checkbox, on by default, and no threshold.
+    const show = within(background).getByRole('checkbox', { name: 'Show' }) as HTMLInputElement;
+    expect(show.checked).toBe(true);
+    expect(screen.queryByRole('slider', { name: /Threshold of Background/ })).not.toBeInTheDocument();
+  });
+
+  it('toggles the MNI background with its Show checkbox', async () => {
+    const engine = fakeEngine();
+    mockApi({
+      routes: {
+        ...routes([art('l1', 'lesion_mask_mni')]),
+        'GET /v1/viewer/template': () => new Response(GZIP.slice(), { status: 200 }),
+      },
+    });
+    renderViewer();
+
+    const background = await screen.findByRole('group', { name: /Background: MNI152 template/ });
+    const show = within(background).getByRole('checkbox', { name: 'Show' });
+    fireEvent.click(show);
+    expect(show).not.toBeChecked();
+    expect(engine.setOpacity).toHaveBeenLastCalledWith('template', 0);
+    fireEvent.click(show);
+    expect(show).toBeChecked();
+    expect(engine.setOpacity).toHaveBeenLastCalledWith('template', 0.7);
+  });
+
+  it('shows the overlays and the no-background message when the template request fails', async () => {
+    const engine = fakeEngine();
+    mockApi({
+      routes: {
+        ...routes([art('l1', 'lesion_mask_mni'), art('d1', 'fdisconnection_map')]),
+        'GET /v1/viewer/template': () => jsonResponse({ detail: 'Server error', code: 'internal' }, 500),
+      },
+    });
+    renderViewer();
+
+    expect(await screen.findByTestId('no-template')).toHaveTextContent(/No anatomical background/);
+    expect(engine.load.mock.calls[0][0].map((layer) => layer.kind)).toEqual(['lesion', 'disconnection']);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /Background/ })).not.toBeInTheDocument();
+  });
+
+  it('has no threshold control for the binary lesion mask', async () => {
+    const engine = fakeEngine();
+    mockApi({ routes: routes([art('l1', 'lesion_mask_mni'), art('d1', 'fdisconnection_map')]) });
+    renderViewer();
+
+    const lesion = await screen.findByRole('group', { name: /Lesion mask/ });
+    expect(within(lesion).queryByRole('slider', { name: /Threshold/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'Threshold of Lesion mask' })).not.toBeInTheDocument();
+    // Opacity, show/hide remain; the disconnection map keeps its threshold.
+    fireEvent.change(within(lesion).getByRole('slider', { name: 'Opacity of Lesion mask' }), { target: { value: '0.4' } });
+    expect(engine.setOpacity).toHaveBeenLastCalledWith('lesion', 0.4);
+    fireEvent.click(within(lesion).getByRole('checkbox', { name: 'Show' }));
+    expect(engine.setOpacity).toHaveBeenLastCalledWith('lesion', 0);
+    expect(screen.getByRole('slider', { name: 'Threshold of Disconnection map' })).toBeInTheDocument();
+    expect(engine.setThreshold).not.toHaveBeenCalled();
   });
 
   it('shows a message when the run has nothing to view and loads no engine', async () => {

@@ -405,6 +405,12 @@ export const listReports = (api: ApiClient, runId: string) => api.json<Report[]>
 export const downloadArtifact = (api: ApiClient, runId: string, artifactId: string) =>
   api.blob(`/v1/runs/${enc(runId)}/artifacts/${enc(artifactId)}/download`);
 
+/**
+ * The viewer background (gzipped NIfTI) of the server's `viewer-template` reference bundle;
+ * 404 `viewer_template_not_found` when the deployment has none.
+ */
+export const downloadViewerTemplate = (api: ApiClient) => api.blob('/v1/viewer/template');
+
 export const downloadReportPdf = (api: ApiClient, runId: string, reportId: string) =>
   api.blob(`/v1/runs/${enc(runId)}/reports/${enc(reportId)}/pdf`);
 

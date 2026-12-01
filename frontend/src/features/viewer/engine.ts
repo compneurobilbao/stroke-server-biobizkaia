@@ -31,12 +31,22 @@ export type EngineFactory = (canvas: HTMLCanvasElement) => Promise<ViewerEngine>
 interface LayerStyle {
   colormap: string;
   opacity: number;
+  /** Binary layer: every voxel above 0 in the full colour, 0 transparent; no threshold. */
+  binary?: boolean;
 }
+
+/**
+ * Display range of a binary layer. NiiVue draws overlay voxels below `cal_min` transparent and
+ * voxels at or above `cal_max` in the last colour of the map, so any value above this tiny
+ * positive limit (1 in a mask) is drawn in full colour and 0 is not drawn.
+ */
+export const BINARY_CAL_MIN = 1e-6;
+export const BINARY_CAL_MAX = 2e-6;
 
 /** Colour maps are NiiVue built-ins (compiled into the bundle), so nothing is fetched at run time. */
 const STYLE: Record<LayerKind, LayerStyle> = {
   template: { colormap: 'gray', opacity: 1 },
-  lesion: { colormap: 'blue', opacity: 0.8 },
+  lesion: { colormap: 'blue', opacity: 0.8, binary: true },
   disconnection: { colormap: 'warm', opacity: 0.7 },
 };
 
@@ -70,6 +80,12 @@ export const createNiivueEngine: EngineFactory = async (canvas) => {
           colormap: style.colormap,
           opacity: style.opacity,
         });
+        if (style.binary) {
+          volume.cal_min = BINARY_CAL_MIN;
+          volume.cal_max = BINARY_CAL_MAX;
+          // A colour bar from 0.000001 to 0.000002 would only confuse: a mask has one colour.
+          volume.colorbarVisible = false;
+        }
         nv.addVolume(volume);
         images.set(layer.kind, volume);
         const min = volume.global_min ?? 0;
@@ -93,7 +109,8 @@ export const createNiivueEngine: EngineFactory = async (canvas) => {
     },
     setThreshold(kind, threshold) {
       const volume = images.get(kind);
-      if (!volume) return;
+      // A binary layer (the lesion mask) keeps its fixed "above 0" display range.
+      if (!volume || STYLE[kind].binary) return;
       volume.cal_min = threshold;
       // The upper limit stays where NiiVue put it unless the threshold would reach it.
       const upper = initialMax.get(kind) ?? threshold + 1;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Artifact } from '../../api/v1';
-import { niftiName, selectLayers } from './layers';
+import { needsServerTemplate, niftiName, selectLayers } from './layers';
 
 const artifact = (id: string, artefact_type: string): Artifact => ({
   id,
@@ -35,6 +35,16 @@ describe('selectLayers', () => {
     const layers = selectLayers([artifact('a', 'lesion_mask_mni'), artifact('b', 'lesion_mask_mni')]);
     expect(layers).toHaveLength(1);
     expect(layers[0].artifact.id).toBe('a');
+  });
+});
+
+describe('needsServerTemplate', () => {
+  it('asks for the server template only when there are overlays and no ct_mni', () => {
+    expect(needsServerTemplate(selectLayers([artifact('l', 'lesion_mask_mni')]))).toBe(true);
+    expect(needsServerTemplate(selectLayers([artifact('d', 'fdisconnection_map')]))).toBe(true);
+    expect(needsServerTemplate(selectLayers([artifact('c', 'ct_mni'), artifact('l', 'lesion_mask_mni')]))).toBe(false);
+    expect(needsServerTemplate(selectLayers([artifact('c', 'ct_mni')]))).toBe(false);
+    expect(needsServerTemplate([])).toBe(false);
   });
 });
 
