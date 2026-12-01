@@ -131,10 +131,11 @@ def test_service_accounts_are_refused(env):
 
 def test_highest_version_wins_and_withdrawn_is_skipped(env):
     env.register(image=nifti_gz(b"one"))
-    env.register(version="1.1.0", image=nifti_gz(b"two"))
+    two = nifti_gz(b"two")  # gzip stores a time stamp: build the bytes once
+    env.register(version="1.1.0", image=two)
     r = env.client.get(URL, headers=env.alice)
     assert r.headers["x-bundle-version"] == "1.1.0"
-    assert r.content == nifti_gz(b"two")
+    assert r.content == two
     with env.Session() as session:
         BundleRegistry(env.bundle_root, SqlAlchemyStore(session)).withdraw(
             "synthetic-viewer-template", "1.1.0"
