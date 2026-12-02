@@ -85,6 +85,8 @@ ACTIONS: dict[str, dict[str, Scope]] = {
     "run.resume": {_ADMIN: _A, _RES: _O},
     "artifact.download": {_ADMIN: _A, _RES: _O, _REV: _G, _COORD: _G},
     "report.download": {_ADMIN: _A, _RES: _O, _REV: _G, _COORD: _G},
+    # Reference data, not case data: the scope is irrelevant (VIEW-01).
+    "viewer.template": {_ADMIN: _A, _RES: _A, _REV: _A, _COORD: _A},
     "implementation.manage": {_ADMIN: _A},
     "preset.manage": {_ADMIN: _A},
 }

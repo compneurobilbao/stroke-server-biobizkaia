@@ -140,7 +140,7 @@ To get the outputs:
 
 - **Reports**: **Download PDF report**.
 - **Artefacts**: a table with **Output**, **Type** and **Size** and a **Download** button for each file (the functional map, the tract table, the COGNET profile, the QC files and so on). Artefacts that come from the synthetic example carry the tag **synthetic**.
-- **View images** opens a read-only viewer with the lesion mask and the disconnection map as layers (**Show**, **Opacity**, **Threshold**). If the run has no CT in MNI space, no anatomical background is shown.
+- **View images** opens a read-only viewer with the lesion mask and the disconnection map as layers. Each layer has **Show** and **Opacity**; the disconnection map also has **Threshold**. The lesion mask is binary (every voxel of the mask is drawn in one colour), so it has no threshold. The background is the CT in MNI space when the run has one; otherwise, if the server has the MNI152 template installed, that template is the background (**Background: MNI152 template**), with its own **Show** checkbox, on by default. When neither is available the overlays are drawn on a black background and the viewer says that no anatomical background is shown.
 - **Open case** returns to the case.
 
 You can stop a run with **Cancel run**; it stops after the current step.

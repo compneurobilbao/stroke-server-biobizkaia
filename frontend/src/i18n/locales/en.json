@@ -518,14 +518,15 @@
     "layer": {
       "template": "Background: CT in MNI space",
       "lesion": "Lesion mask",
-      "disconnection": "Disconnection map"
+      "disconnection": "Disconnection map",
+      "mniTemplate": "Background: MNI152 template (MNI152NLin6Asym, 2 mm)"
     },
     "show": "Show",
     "opacity": "Opacity",
     "opacityOf": "Opacity of {{layer}}",
     "threshold": "Threshold",
     "thresholdOf": "Threshold of {{layer}}",
-    "noTemplate": "No anatomical background is shown. This run has no CT in MNI space, and the application does not bundle a brain template because no template with a licence that allows redistribution is included. The overlays are drawn on a blank background."
+    "noTemplate": "No anatomical background is shown. This run has no CT in MNI space, and this server has no MNI template installed (or it could not be loaded). The overlays are drawn on a blank background."
   },
   "process": {
     "title": "How a lesion becomes a research report",

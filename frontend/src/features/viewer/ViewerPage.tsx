@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
-import { errorText } from '../../api/client';
-import { downloadArtifact, listArtifacts } from '../../api/v1';
+import { errorText, type ApiClient } from '../../api/client';
+import { downloadArtifact, downloadViewerTemplate, listArtifacts } from '../../api/v1';
 import { useAuth } from '../auth/AuthContext';
 import { createNiivueEngine, type EngineLayerInfo, type ViewerEngine } from './engine';
-import { niftiName, selectLayers, type LayerKind, type LayerSpec } from './layers';
+import {
+  needsServerTemplate,
+  niftiName,
+  selectLayers,
+  type BackgroundSource,
+  type LayerKind,
+  type LayerSpec,
+} from './layers';
 
 type Status = 'loading' | 'ready' | 'empty' | 'error';
 
@@ -14,8 +21,22 @@ interface LayerState extends EngineLayerInfo {
   synthetic: boolean;
 }
 
-/** Overlays have a display threshold; the background does not. */
-const HAS_THRESHOLD: Record<LayerKind, boolean> = { template: false, lesion: true, disconnection: true };
+/**
+ * Only the disconnection map has a display threshold. The background has none, and the lesion
+ * mask is binary: the engine draws every voxel above 0 (see `engine.ts`), so a threshold would
+ * have nothing to choose.
+ */
+const HAS_THRESHOLD: Record<LayerKind, boolean> = { template: false, lesion: false, disconnection: true };
+
+/** The server's MNI template, or null when the deployment has none or it cannot be loaded. */
+async function fetchServerTemplate(api: ApiClient): Promise<ArrayBuffer | null> {
+  try {
+    return await (await downloadViewerTemplate(api)).arrayBuffer();
+  } catch {
+    // 404 (no template registered) or any other failure: the overlays are shown without it.
+    return null;
+  }
+}
 
 /** Slider step for a data range: fine enough for 0-1 masks and for map statistics alike. */
 function stepFor(min: number, max: number): number {
@@ -25,8 +46,9 @@ function stepFor(min: number, max: number): number {
 }
 
 /**
- * Read-only NiiVue view of a finished run (card F0-32): the case CT in MNI space as background
- * when the run produced one, the lesion mask and the disconnection map as overlays. The image
+ * Read-only NiiVue view of a finished run (cards F0-32, VIEW-01): the case CT in MNI space as
+ * background when the run produced one, otherwise the MNI152 template the server serves from its
+ * `viewer-template` bundle when it has one; the lesion mask and the disconnection map as overlays. The image
  * bytes are fetched with the API client (bearer token in the header) and handed to NiiVue as
  * in-memory buffers; no URL carries a token and nothing is loaded from a CDN.
  */
@@ -39,6 +61,7 @@ export function ViewerPage() {
   const [status, setStatus] = useState<Status>('loading');
   const [error, setError] = useState('');
   const [layers, setLayers] = useState<LayerState[]>([]);
+  const [background, setBackground] = useState<BackgroundSource>('none');
 
   useEffect(() => {
     let cancelled = false;
@@ -51,12 +74,19 @@ export function ViewerPage() {
           if (!cancelled) setStatus('empty');
           return;
         }
+        // Never rejects, so it can run alongside the artefact downloads.
+        const pendingTemplate = needsServerTemplate(specs) ? fetchServerTemplate(api) : Promise.resolve(null);
         const inputs = await Promise.all(
           specs.map(async (spec) => {
             const data = await (await downloadArtifact(api, runId, spec.artifact.id)).arrayBuffer();
             return { kind: spec.kind, data, name: niftiName(spec.kind, data) };
           }),
         );
+        const template = await pendingTemplate;
+        // The server template is the first layer (drawn below the overlays); `ct_mni` wins when present.
+        if (template) inputs.unshift({ kind: 'template', data: template, name: niftiName('template', template) });
+        const hasCt = specs.some((spec) => spec.kind === 'template');
+        const source: BackgroundSource = hasCt ? 'ct' : template ? 'mni' : 'none';
         const canvas = canvasRef.current;
         if (cancelled || !canvas) return;
         engine = await createNiivueEngine(canvas);
@@ -64,6 +94,7 @@ export function ViewerPage() {
         const infos = await engine.load(inputs);
         if (cancelled) return;
         engineRef.current = engine;
+        setBackground(source);
         setLayers(
           infos.map((info) => ({
             ...info,
@@ -102,6 +133,9 @@ export function ViewerPage() {
   }
 
   const hasTemplate = layers.some((layer) => layer.kind === 'template');
+  /** Translation key of a layer's name: the background says which image it is. */
+  const labelKey = (kind: LayerKind) =>
+    kind === 'template' && background === 'mni' ? 'viewer.layer.mniTemplate' : `viewer.layer.${kind}`;
 
   return (
     <section className="card" aria-labelledby="viewer-title">
@@ -123,6 +157,7 @@ export function ViewerPage() {
         className="viewer-layout"
         data-state={status}
         data-layers={layers.map((layer) => layer.kind).join(',')}
+        data-background={status === 'ready' ? background : undefined}
         hidden={status === 'empty'}
       >
         <div className="viewer-canvas-wrap">
@@ -133,7 +168,7 @@ export function ViewerPage() {
             {layers.map((layer) => (
               <fieldset key={layer.kind} className="wizard-fieldset viewer-layer" data-layer={layer.kind}>
                 <legend>
-                  {t(`viewer.layer.${layer.kind}`)}
+                  {t(labelKey(layer.kind))}
                   {layer.synthetic && <span className="tag tag-warn">{t('cases.run.synthetic')}</span>}
                 </legend>
                 <label className="viewer-check">
@@ -152,7 +187,7 @@ export function ViewerPage() {
                     max={1}
                     step={0.05}
                     value={layer.opacity}
-                    aria-label={t('viewer.opacityOf', { layer: t(`viewer.layer.${layer.kind}`) })}
+                    aria-label={t('viewer.opacityOf', { layer: t(labelKey(layer.kind)) })}
                     onChange={(event) => update(layer.kind, { opacity: Number(event.target.value) })}
                   />
                   <output>{layer.opacity.toFixed(2)}</output>
@@ -166,7 +201,7 @@ export function ViewerPage() {
                       max={layer.max}
                       step={stepFor(layer.min, layer.max)}
                       value={layer.threshold}
-                      aria-label={t('viewer.thresholdOf', { layer: t(`viewer.layer.${layer.kind}`) })}
+                      aria-label={t('viewer.thresholdOf', { layer: t(labelKey(layer.kind)) })}
                       onChange={(event) => update(layer.kind, { threshold: Number(event.target.value) })}
                     />
                     <output>{Number(layer.threshold.toPrecision(3))}</output>

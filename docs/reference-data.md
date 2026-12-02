@@ -58,7 +58,7 @@ The step is refused, with an exception that names every problem, when a required
 ## Limits and open points
 
 - The cheap check does not detect a same-size content change; that needs a full verification (scheduled or forced with `full=True`).
-- Bundle layouts per bundle type are defined by the consuming steps. The `tract-atlas` type has the layout the structural-disconnection step reads (`labels.txt` plus one `<tract>.tck` per tract at the bundle root); the synthetic fixture `toy-tract-atlas` uses it. The `normative-fc`, `tract-atlas`, `space-transform`, `concept-maps` and `slnm-coarse-cache` types are described below. The lab's deployment profile pins `hcp1065-tracts` for `tract-atlas` (entry `lnm-tracts-hcp1065`; 1.0.0 since `stroke-lnm` 0.7.0, 1.1.0 with `xfm-nlin6asym-to-nlin2009aasym` 1.0.0 for `space-transform` since 0.10.0) and `cognet-concept-maps` for `concept-maps` (entry `cognet-stroke-concept-maps`; 1.0.0 since 0.7.0, 1.1.0 since 0.12.0); CI keeps the unpinned entries and its synthetic bundles.
+- Bundle layouts per bundle type are defined by the consuming steps. The `tract-atlas` type has the layout the structural-disconnection step reads (`labels.txt` plus one `<tract>.tck` per tract at the bundle root); the synthetic fixture `toy-tract-atlas` uses it. The `normative-fc`, `tract-atlas`, `space-transform`, `concept-maps`, `slnm-coarse-cache` and `viewer-template` types are described below (`viewer-template` is read by the API for the viewer, not by a step). The lab's deployment profile pins `hcp1065-tracts` for `tract-atlas` (entry `lnm-tracts-hcp1065`; 1.0.0 since `stroke-lnm` 0.7.0, 1.1.0 with `xfm-nlin6asym-to-nlin2009aasym` 1.0.0 for `space-transform` since 0.10.0) and `cognet-concept-maps` for `concept-maps` (entry `cognet-stroke-concept-maps`; 1.0.0 since 0.7.0, 1.1.0 since 0.12.0); CI keeps the unpinned entries and its synthetic bundles.
 - Installers and release tarballs must skip bundles whose `licence.redistributable` is `false`.
 
 ## The `normative-fc` bundle
@@ -176,3 +176,37 @@ Open points of this bundle (recorded, not resolved):
 - **Not built yet.** The cohort cache arrives later; the number of participants, the bundle size and the build time are not known.
 - **Time per lesion unknown.** The step's `resources` (2 CPUs, 8 GB, 240 minutes) and the default of 2 workers are provisional until a lesion has been run on the real cache.
 - **Atlas grid.** The author documents the atlas as the 2 mm MNI grid (91 x 109 x 91); the builder and the step check that it is exactly the platform's working grid. If the real atlas differs in its affine, the step would need a resampling decision (a new step version), not a silent workaround.
+
+## The `viewer-template` bundle
+
+Bundle type read by the API, not by a step (card VIEW-01): the anatomical background of the read-only viewer when a run has no CT in MNI space. `GET /api/v1/viewer/template` (any signed-in human role; 401 without a token, 403 for service accounts) streams `template.nii.gz` of the highest active, verified version of this type through the same registry as the steps (`RegistryBundleResolver`, cheap pre-mount check on every request), with headers `X-Bundle-Id` and `X-Bundle-Version`. It answers 404 `viewer_template_not_found` when no bundle of the type is registered (the viewer then draws the overlays on a blank background and says so) and 503 `viewer_template_unavailable` when the chosen bundle fails verification or has no `template.nii.gz`. The frontend is described in [`frontend/src/features/viewer/README.md`](../frontend/src/features/viewer/README.md).
+
+```
+bundle.yaml        # id, version, type: viewer-template, licence, files; metadata.space, grid_shape, source_* checksums
+template.nii.gz    # the background image, on the working grid of the lesion masks (MNI152NLin6Asym, 2 mm, 91 x 109 x 91)
+README.md          # source, licence and citation (optional)
+```
+
+**`mni152nlin6asym-t1w-2mm` 1.0.0** is FSL's MNI152 non-linear 6th generation T1w average at 2 mm, the TemplateFlow file `tpl-MNI152NLin6Asym_res-02_T1w.nii.gz` copied byte for byte. It is built by [`scripts/bundles/viewer_template/make_bundle.py`](../scripts/bundles/viewer_template/make_bundle.py) (Python with nibabel, numpy and PyYAML, the backend environment), which downloads the file from `https://templateflow.s3.amazonaws.com/tpl-MNI152NLin6Asym/tpl-MNI152NLin6Asym_res-02_T1w.nii.gz`, checks it against the pinned size (1 412 252 bytes) and MD5 (`b28139dd120e83da003d717b5ef51f42`: the git-annex key of the file in the TemplateFlow repository, also the ETag of the S3 object) and, once pinned, its SHA-256, checks that its shape and affine are exactly the working grid, and writes the bundle with the SHA-256 recorded in `metadata.source_sha256`.
+
+Licence, recorded as found: TemplateFlow's `template_description.json` for this template says "See LICENSE file" and the repository has no `LICENSE` file; the same image is distributed with FSL under the FSL licence, which allows non-commercial use only. The bundle therefore has `licence.spdx: LicenseRef-FSL`, `licence.redistributable: false`, `licence.terms_url` the FSL licence page and a non-commercial note. Like the `normative-fc` bundles it is never committed, never baked into an image, never part of a release tarball or an on-premise installer: each server builds and registers it. A deployment that does not accept the FSL terms does not register it, and the viewer works without a background.
+
+Installing it on a server with the Compose deployment ([deployment.md](deployment.md), "Reference bundles"). The builder is not in the API image, but the image has its dependencies, so it is piped in from the repository checkout; the output must be under `./data` so that the container sees it (`/app/data` inside):
+
+```bash
+# 1. print size, MD5 and SHA-256 of the source; the MD5 must equal the pin (b28139dd...)
+docker compose exec -T api python - --print-checksum < scripts/bundles/viewer_template/make_bundle.py
+# 2. build the bundle (optionally --sha256 <value from step 1>); needs outbound HTTPS to
+#    templateflow.s3.amazonaws.com, or --source /app/data/incoming/<copy of the same file>
+docker compose exec -T api python - --out /app/data/incoming/viewer-template < scripts/bundles/viewer_template/make_bundle.py
+# 3. check the manifest and register the bundle in the database store the API reads
+docker compose exec api python /app/contracts/validate.py /app/data/incoming/viewer-template/mni152nlin6asym-t1w-2mm/1.0.0/bundle.yaml
+docker compose exec api python -m orchestrator.bundles --store db --root /app/data/bundles register /app/data/incoming/viewer-template/mni152nlin6asym-t1w-2mm/1.0.0
+docker compose exec api python -m orchestrator.bundles --store db --root /app/data/bundles list --type viewer-template
+```
+
+Then open the viewer of a run without a CT in MNI space: the background group reads "Background: MNI152 template" (or an authenticated `GET /api/v1/viewer/template` answers 200). The registered copy lives under the bundle root; the build directory under `./data/incoming` can be deleted. No restart is needed: the endpoint resolves the bundle on every request.
+
+Withdrawing the bundle (`registry.py ... withdraw mni152nlin6asym-t1w-2mm 1.0.0`) turns the background off again (404). The tests never use the real image: `tests/test_viewer_template.py` registers a synthetic bundle and runs the builder on a synthetic image.
+
+Open point: TemplateFlow publishes no SHA-256 of the source, so `SOURCE_SHA256` in the builder is a placeholder (`None`); the size and MD5 are pinned and checked. The operator who builds the first bundle should run step 1, check that the MD5 matches the pin, and fill in `SOURCE_SHA256` in a follow-up change (or pass `--sha256`).
