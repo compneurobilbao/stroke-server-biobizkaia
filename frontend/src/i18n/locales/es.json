@@ -564,7 +564,10 @@
         "starting": "Iniciando la ejecución...",
         "caseCreated": "Caso creado",
         "runQueued": "Ejecución en cola"
-      }
+      },
+      "leaveBusy": "Todavía se están enviando archivos. Si sale de esta página, los archivos restantes no se enviarán. ¿Desea salir de todos modos?",
+      "leaveUnsaved": "No ha guardado la lista que relaciona sus referencias con las etiquetas de los casos. Sin ella no podrá saber qué caso corresponde a cada archivo. ¿Desea salir de todos modos?",
+      "refusedHint": "Los archivos rechazados por el servidor no se reintentan: corríjalos y añádalos en un lote nuevo."
     }
   },
   "viewer": {

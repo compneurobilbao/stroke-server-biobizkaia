@@ -7,10 +7,12 @@ import { installMockApi, type MockHandle } from './mockApi';
  * per-case calls, which this spec adds for several cases (c1, c2, ...): routes registered later take
  * precedence in Playwright, and anything else falls back to the shared mock. Synthetic bytes only.
  */
-const gz = (name: string) => ({ name, mimeType: 'application/gzip', buffer: Buffer.from('synthetic') });
+const gz = (name: string, content = 'synthetic') => ({ name, mimeType: 'application/gzip', buffer: Buffer.from(content) });
+/** Content the mocked server refuses as not a NIfTI image. */
+const BROKEN = 'not-a-nifti-image';
 const NOW = '2026-12-01T10:00:00Z';
 
-async function installBatchCases(page: Page, handle: MockHandle, refuse: string) {
+async function installBatchCases(page: Page, handle: MockHandle) {
   let next = 0;
   await page.route('**/api/v1/cases**', async (route) => {
     const request = route.request();
@@ -29,7 +31,7 @@ async function installBatchCases(page: Page, handle: MockHandle, refuse: string)
     const upload = /^\/v1\/cases\/(c\d+)\/inputs\/lesion_mni$/.exec(path);
     if (method === 'PUT' && upload) {
       record();
-      if ((request.postData() ?? '').includes(`filename="${refuse}"`)) {
+      if ((request.postData() ?? '').includes(BROKEN)) {
         return reply({ detail: 'The file is not a NIfTI image', code: 'invalid_input_file' }, 422);
       }
       return reply({ id: `in-${upload[1]}`, role: 'lesion_mni', artefact_type: 'lesion_mask_mni_any', created_at: NOW, origin: null }, 201);
@@ -52,7 +54,7 @@ async function installBatchCases(page: Page, handle: MockHandle, refuse: string)
 test.describe('batch upload (mocked API)', () => {
   test('several masks become several cases with queued runs; a refused file does not stop the others', async ({ page }) => {
     const handle = await installMockApi(page);
-    await installBatchCases(page, handle, 'broken.nii.gz');
+    await installBatchCases(page, handle);
 
     await page.goto('/cases');
     await page.getByRole('link', { name: 'Batch upload' }).click();
@@ -62,7 +64,7 @@ test.describe('batch upload (mocked API)', () => {
 
     await page
       .getByLabel('Lesion masks in MNI space (.nii.gz or .nii)')
-      .setInputFiles([gz('mask-one.nii.gz'), gz('readme.txt'), gz('broken.nii.gz'), gz('mask-three.nii.gz')]);
+      .setInputFiles([gz('mask-one.nii.gz'), gz('readme.txt'), gz('broken.nii.gz', BROKEN), gz('mask-three.nii.gz')]);
     await expect(page.getByTestId('batch-status-2')).toContainText('Not a .nii.gz or .nii file');
     await expect(page.getByLabel('Your reference, file 1')).toHaveValue('mask-one');
     await page.getByLabel('Your reference, file 4').fill('third');
@@ -84,8 +86,17 @@ test.describe('batch upload (mocked API)', () => {
     expect(put?.body).toContain('{"kind":"manual"}');
     const runBody = JSON.parse(handle.requests.find((r) => r.method === 'POST' && r.path === '/v1/cases/c1/runs')?.body ?? '{}');
     expect(runBody).toEqual({ pipeline_id: 'stroke-lnm', pipeline_version: '0.1.0', input_roles: ['lesion_mni'], implementations: {} });
-    // The local references never reach the server.
-    expect(handle.requests.some((r) => (r.body ?? '').includes('third'))).toBe(false);
+    // Neither the local references nor the original file names reach the server.
+    for (const name of ['third', 'mask-one', 'mask-three', 'broken.nii.gz']) {
+      expect(handle.requests.some((r) => (r.body ?? '').includes(name)), name).toBe(false);
+    }
+    const puts = handle.requests.filter((r) => r.method === 'PUT');
+    expect(puts.every((r) => (r.body ?? '').includes('filename="lesion_mask.nii.gz"'))).toBe(true);
+
+    // Leaving before the list is saved asks first; dismissing keeps the page.
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await page.getByRole('link', { name: 'Go to cases' }).click();
+    await expect(page).toHaveURL(/\/cases\/batch$/);
 
     // The correspondence list is built in the browser.
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save the list (CSV)' }).click()]);
@@ -94,6 +105,9 @@ test.describe('batch upload (mocked API)', () => {
     expect(csv).toContain('Your reference,Case label,Case id,Run id,Status');
     expect(csv).toContain('mask-one,0000000000b1 / acute,c1,r1,Run queued');
     expect(csv).toContain('third,0000000000b3 / acute,c3,r3,Run queued');
-    await expect(page.getByRole('button', { name: 'Retry 1 failed file' })).toBeEnabled();
+    // The refused file is not offered for retry; with the list saved, leaving needs no confirmation.
+    await expect(page.getByRole('button', { name: /Retry/ })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Go to cases' }).click();
+    await expect(page).toHaveURL(/\/cases$/);
   });
 });

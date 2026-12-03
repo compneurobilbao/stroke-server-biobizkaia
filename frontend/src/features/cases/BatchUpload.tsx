@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useBlocker } from 'react-router-dom';
 import { ApiError, errorText } from '../../api/client';
 import {
   AGE_BANDS,
@@ -8,6 +8,8 @@ import {
   createRun,
   deleteCase,
   getConfig,
+  isActive,
+  listCaseRuns,
   listPipelines,
   listPresets,
   listSlots,
@@ -24,10 +26,10 @@ import {
   DEFAULT_BATCH_MAX_FILES,
   REFERENCE_MAX_LENGTH,
   addFiles,
-  asNiftiGz,
   batchPipeline,
   correspondenceCsv,
   pendingRows,
+  uploadFile,
   type BatchRow,
 } from './batch';
 import { EMPTY_ORIGIN, isValidOrigin, originOf, type OriginDraft } from './origin';
@@ -64,6 +66,16 @@ export function BatchUpload() {
   const [busy, setBusy] = useState(false);
   const [started, setStarted] = useState(false);
   const [dragging, setDragging] = useState(false);
+  // Whether the correspondence list was saved since the last results came in.
+  const [csvSaved, setCsvSaved] = useState(false);
+  // False once the page is left: the loop stops before its next request instead of going on unseen.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   // Latest rows for the sequential loop, which outlives the render it started in.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -112,16 +124,26 @@ export function BatchUpload() {
     };
   }, [api, t]);
 
-  // Leaving the page stops the batch after the current request: warn while it runs.
+  // Leaving the page while files are being sent stops the batch; leaving it with results whose list
+  // was not saved loses the link between the user's files and the generated case labels. Both ask
+  // first, inside the application (router blocker) and when the tab is closed or reloaded.
+  const hasResults = rows.some((row) => row.caseId !== null);
+  const guard: 'busy' | 'unsaved' | null = busy ? 'busy' : hasResults && !csvSaved ? 'unsaved' : null;
+  const blocker = useBlocker(guard !== null);
   useEffect(() => {
-    if (!busy) return;
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm(t(guard === 'busy' ? 'cases.batch.leaveBusy' : 'cases.batch.leaveUnsaved'))) blocker.proceed();
+    else blocker.reset();
+  }, [blocker, guard, t]);
+  useEffect(() => {
+    if (guard === null) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [busy]);
+  }, [guard]);
 
   const canLaunch = analysis.status === 'ready';
   const willLaunch = launch && canLaunch;
@@ -163,6 +185,7 @@ export function BatchUpload() {
     if (!row) return;
     let { caseId } = row;
     try {
+      if (!alive.current) return;
       if (!caseId) {
         update(key, { status: 'creating', error: '' });
         const created = await createCase(api, { sex: row.sex || null, age_band: row.ageBand || null });
@@ -170,12 +193,16 @@ export function BatchUpload() {
         update(key, { caseId, caseLabel: `${created.subject_label} / ${created.session_label}` });
       }
       if (!row.uploaded) {
+        if (!alive.current) return;
         update(key, { status: 'uploading', error: '' });
         try {
-          await putInput(api, caseId, BATCH_ROLE, await asNiftiGz(row.file), originOf(origin));
+          // Sent as `lesion_mask.nii.gz`: the original file name never reaches the server.
+          await putInput(api, caseId, BATCH_ROLE, await uploadFile(row.file), originOf(origin));
         } catch (error) {
-          // The file was refused: remove the empty case so that no case without input is left behind.
+          // The file itself was refused: remove the empty case so that no case without input is
+          // left behind, and do not offer it for retry (the same file would be refused again).
           if (error instanceof ApiError && FILE_REFUSED.has(error.status)) {
+            update(key, { refused: true });
             await deleteCase(api, caseId).then(
               () => update(key, { caseId: null, caseLabel: null }),
               () => undefined,
@@ -186,16 +213,27 @@ export function BatchUpload() {
         update(key, { uploaded: true });
       }
       if (willLaunch && analysis.status === 'ready' && !row.runId) {
+        if (!alive.current) return;
         update(key, { status: 'starting', error: '' });
         const { pipeline, request } = analysis;
-        const run = await createRun(api, caseId, {
-          pipeline_id: pipeline.id,
-          pipeline_version: pipeline.version,
-          input_roles: [...BATCH_ROLES],
-          implementations: request.implementations ?? {},
-          ...(request.preset ? { preset: request.preset } : {}),
-        });
-        update(key, { runId: run.id });
+        try {
+          const run = await createRun(api, caseId, {
+            pipeline_id: pipeline.id,
+            pipeline_version: pipeline.version,
+            input_roles: [...BATCH_ROLES],
+            implementations: request.implementations ?? {},
+            ...(request.preset ? { preset: request.preset } : {}),
+          });
+          update(key, { runId: run.id });
+        } catch (error) {
+          // A retry after an answer that was lost on the way: the run already exists and is active.
+          const active =
+            error instanceof ApiError && error.status === 409
+              ? (await listCaseRuns(api, caseId).catch(() => [])).find((run) => isActive(run.status))
+              : undefined;
+          if (!active) throw error;
+          update(key, { runId: active.id });
+        }
       }
       update(key, { status: 'done', error: '' });
     } catch (error) {
@@ -208,12 +246,16 @@ export function BatchUpload() {
     const keys = pending.map((row) => row.key);
     setBusy(true);
     setStarted(true);
+    setCsvSaved(false);
     for (const key of keys) update(key, { status: 'waiting', error: '' });
     try {
       // One file after the other: the uploads and runs of other users are not held back.
-      for (const key of keys) await process(key);
+      for (const key of keys) {
+        if (!alive.current) return;
+        await process(key);
+      }
     } finally {
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   }
 
@@ -227,6 +269,7 @@ export function BatchUpload() {
     anchor.download = 'batch-cases.csv';
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    setCsvSaved(true);
   }
 
   function statusText(row: BatchRow): string {
@@ -238,6 +281,7 @@ export function BatchUpload() {
 
   const done = rows.filter((row) => row.status === 'done');
   const failed = rows.filter((row) => row.status === 'failed');
+  const retryable = failed.filter((row) => !row.refused);
   const runs = rows.filter((row) => row.runId).length;
   const sent = rows.filter((row) => row.status !== 'ready' && row.status !== 'invalid').length;
   const finished = done.length + failed.length;
@@ -424,9 +468,9 @@ export function BatchUpload() {
                 : t('cases.batch.submit', { count: pending.length })}
           </button>
         )}
-        {started && !busy && failed.length > 0 && (
+        {started && !busy && retryable.length > 0 && (
           <button type="button" disabled={!canSubmit} onClick={() => void submit()}>
-            {t('cases.batch.retry', { count: failed.length })}
+            {t('cases.batch.retry', { count: retryable.length })}
           </button>
         )}
         {started && !busy && (
@@ -441,6 +485,7 @@ export function BatchUpload() {
         )}
       </div>
       {started && !busy && <p className="hint">{t('cases.batch.csvHint')}</p>}
+      {started && !busy && failed.length > retryable.length && <p className="hint">{t('cases.batch.refusedHint')}</p>}
     </section>
   );
 }

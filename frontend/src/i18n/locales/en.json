@@ -564,7 +564,10 @@
         "starting": "Starting run...",
         "caseCreated": "Case created",
         "runQueued": "Run queued"
-      }
+      },
+      "leaveBusy": "Files are still being sent. If you leave this page, the remaining files are not sent. Leave anyway?",
+      "leaveUnsaved": "You have not saved the list that matches your references to the case labels. Without it you cannot tell which case is which file. Leave anyway?",
+      "refusedHint": "Files refused by the server are not retried: correct them and add them in a new batch."
     }
   },
   "viewer": {

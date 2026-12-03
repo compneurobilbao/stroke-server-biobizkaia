@@ -38,6 +38,8 @@ export interface BatchRow {
   problem: BatchProblem | null;
   /** Message of the last failure (server text when there is one). */
   error: string;
+  /** The server refused the file itself (413, 415, 422): a retry cannot help, so it is not retried. */
+  refused: boolean;
   caseId: string | null;
   caseLabel: string | null;
   uploaded: boolean;
@@ -68,10 +70,10 @@ export function fileProblem(file: File): BatchProblem | null {
   return null;
 }
 
-export function newRow(file: File, duplicate = false): BatchRow {
+export function newRow(file: File, duplicate = false, index = 0): BatchRow {
   const problem = duplicate ? 'duplicate' : fileProblem(file);
   return {
-    key: fileKey(file),
+    key: `${fileKey(file)}\u0000${index}`,
     file,
     reference: referenceFromName(file.name),
     sex: '',
@@ -79,6 +81,7 @@ export function newRow(file: File, duplicate = false): BatchRow {
     status: problem ? 'invalid' : 'ready',
     problem,
     error: '',
+    refused: false,
     caseId: null,
     caseLabel: null,
     uploaded: false,
@@ -88,35 +91,40 @@ export function newRow(file: File, duplicate = false): BatchRow {
 
 /**
  * Add `files` to `rows`, up to `max` rows in total. A file already in the table (same name, size and
- * date) is skipped. Returns the new rows and how many files did not fit.
+ * date) gets its own row marked as a duplicate, which is never sent. Returns the new rows and how many
+ * files did not fit.
  */
 export function addFiles(rows: readonly BatchRow[], files: readonly File[], max: number): { rows: BatchRow[]; dropped: number } {
   const next = [...rows];
-  const seen = new Set(rows.map((row) => row.key));
+  const seen = new Set(rows.filter((row) => row.problem !== 'duplicate').map((row) => fileKey(row.file)));
+  let counter = rows.length;
   let dropped = 0;
   for (const file of files) {
-    const key = fileKey(file);
-    if (seen.has(key)) continue;
     if (next.length >= max) {
       dropped += 1;
       continue;
     }
+    const key = fileKey(file);
+    next.push(newRow(file, seen.has(key), counter));
+    counter += 1;
     seen.add(key);
-    next.push(newRow(file));
   }
   return { rows: next, dropped };
 }
 
 /**
- * The file to upload: a `.nii.gz` as is, a `.nii` gzipped in the browser (the server accepts only
- * gzip-compressed NIfTI, as for a single case).
+ * The file to upload, under a neutral name so that the original file name never reaches the server
+ * (it would travel in the multipart header otherwise): a `.nii.gz` as is, a `.nii` gzipped in the
+ * browser as a stream (the server accepts only gzip-compressed NIfTI, as for a single case).
  */
-export async function asNiftiGz(file: File): Promise<File> {
-  if (isNiftiGz(file.name)) return file;
-  const stream = new Response(await file.arrayBuffer()).body;
-  if (!stream) throw new Error('compression unavailable');
-  const gz = await new Response(stream.pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-  return new File([gz], `${file.name}.gz`, { type: 'application/gzip' });
+export const UPLOAD_NAME = 'lesion_mask.nii.gz';
+
+export async function uploadFile(file: File): Promise<File> {
+  if (isNiftiGz(file.name)) return new File([file], UPLOAD_NAME, { type: 'application/gzip' });
+  const source = typeof file.stream === 'function' ? file.stream() : new Response(await file.arrayBuffer()).body;
+  if (!source) throw new Error('compression unavailable');
+  const gz = await new Response(source.pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  return new File([gz], UPLOAD_NAME, { type: 'application/gzip' });
 }
 
 /** The newest pipeline version whose input set is exactly the batch's role. */
@@ -126,8 +134,9 @@ export function batchPipeline(pipelines: readonly PipelineSummary[]): PipelineSu
   return matching[0] ?? null;
 }
 
-/** Rows that the next submission sends: ready ones the first time, failed ones on a retry. */
-export const pendingRows = (rows: readonly BatchRow[]) => rows.filter((row) => row.status === 'ready' || row.status === 'failed');
+/** Rows that the next submission sends: ready ones the first time, failed ones (not refused files) on a retry. */
+export const pendingRows = (rows: readonly BatchRow[]) =>
+  rows.filter((row) => row.status === 'ready' || (row.status === 'failed' && !row.refused));
 
 /** One CSV field; a text that a spreadsheet would read as a formula is prefixed with a quote. */
 function csvField(value: string): string {
@@ -135,7 +144,12 @@ function csvField(value: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-/** Correspondence table, built in the browser only (it is never sent to the server). */
+const BOM = String.fromCharCode(0xfeff);
+
+/**
+ * Correspondence table, built in the browser only (it is never sent to the server). Starts with a
+ * UTF-8 byte order mark so that spreadsheet programs show accented characters correctly.
+ */
 export function correspondenceCsv(header: readonly string[], rows: readonly (readonly string[])[]): string {
-  return [header, ...rows].map((line) => line.map(csvField).join(',')).join('\r\n') + '\r\n';
+  return BOM + [header, ...rows].map((line) => line.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
