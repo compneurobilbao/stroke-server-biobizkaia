@@ -13,6 +13,7 @@ import json
 import shutil
 
 import pytest
+import yaml
 from sqlalchemy import select, update
 
 from app.models import (
@@ -29,6 +30,7 @@ from orchestrator.catalog import StaticPresetRegistry, load_preset
 from orchestrator.engine import TickResult
 from orchestrator.pipeline import load_pipeline
 from orchestrator.planning import PresetRef, TargetRequest
+from orchestrator import provenance as run_provenance
 from orchestrator.provenance import build_run_provenance
 from orchestrator.resolution import RunRefused
 from tests import test_orchestrator as base
@@ -109,9 +111,30 @@ class CapturingExecutor(base.FakeExecutor):
 
 @pytest.fixture()
 def plan_env(tmp_path, monkeypatch):
-    def make(report_contract="1.2", script=None, disc_upstream=False):
+    def make(
+        report_contract="1.2",
+        script=None,
+        disc_upstream=False,
+        platform_citation=False,
+        disc_citations=None,
+        disc_bundle=False,
+    ):
+        # Contract 1.3 (CITE-01): the record carries the citations only when the
+        # platform's CITATION.cff is readable. The tests of the 1.1 and 1.2 rules run
+        # without it, as a deployment without the file does.
+        if not platform_citation:
+            monkeypatch.setattr(
+                run_provenance, "CITATION_FILE", tmp_path / "no-CITATION.cff"
+            )
         manifests = dict(base.MANIFESTS)
         manifests["report-step"] = _report_manifest(report_contract)
+        if disc_citations is not None:
+            disc = copy.deepcopy(manifests["disc-step"])
+            disc["contract_version"] = "1.3"
+            disc["citations"] = list(disc_citations)
+            if disc_bundle:
+                disc["bundles"] = [{"name": "tracts", "type": "tract-atlas"}]
+            manifests["disc-step"] = disc
         if disc_upstream:
             disc = copy.deepcopy(manifests["disc-step"])
             disc["contract_version"] = "1.2"
@@ -520,3 +543,105 @@ def test_slot_rows_of_a_plan_run_are_valid_api_reads(plan_env):
                 for r in reads.values()
             )
         assert reads["disconnection"].upstream["name"] == "example-tool"
+
+
+# Contract 1.3 (card CITE-01): citations of the platform, the steps and the bundles.
+
+DISC_CITATIONS = ["Example citation of the disconnection method (example.org)."]
+
+
+def test_citations_are_copied_into_the_13_record(plan_env, tmp_path):
+    env = plan_env(
+        platform_citation=True, disc_citations=DISC_CITATIONS, disc_bundle=True
+    )
+    source = base.make_bundle(tmp_path / "src")
+    meta = yaml.safe_load((source / "bundle.yaml").read_text(encoding="utf-8"))
+    meta["citation"] = "Example citation of the synthetic tract atlas."
+    (source / "bundle.yaml").write_text(yaml.safe_dump(meta), encoding="utf-8")
+    with env.Session() as db:
+        base.reg.BundleRegistry(
+            tmp_path / "bundles", base.reg.SqlAlchemyStore(db)
+        ).register(source)
+    run_id = env.create(env.make_case())
+    with env.Session() as db:
+        slot = db.scalar(
+            select(RunSlot).where(
+                RunSlot.pipeline_run_id == run_id, RunSlot.slot == "disconnection"
+            )
+        )
+        assert slot.citations == DISC_CITATIONS
+    record = _regenerated(env, run_id)
+    assert record["contract_version"] == "1.3"
+    assert "(version " in record["platform"]["citation"]
+    assert "stroke-server" in record["platform"]["citation"]
+    slots = {s["slot"]: s for s in record["slots"]}
+    assert slots["disconnection"]["implementation"]["citations"] == DISC_CITATIONS
+    assert slots["disconnection"]["bundles"] == [
+        {
+            "name": "tracts",
+            "id": "toy-tracts",
+            "version": "1.0.0",
+            "content_digest": meta["content_digest"],
+            "citation": "Example citation of the synthetic tract atlas.",
+            "licence": "CC0-1.0",
+        }
+    ]
+    # A step without citations gets none in its slot record.
+    assert "citations" not in slots["intake"]["implementation"]
+    _valid(record)
+
+
+@pytest.mark.parametrize("report_contract", ["1.2", "1.3"])
+def test_the_report_gets_the_citations_in_the_form_of_its_contract(
+    plan_env, report_contract
+):
+    env = plan_env(
+        report_contract=report_contract,
+        platform_citation=True,
+        disc_citations=DISC_CITATIONS,
+    )
+    run_id = env.create(env.make_case())
+    assert env.drive(run_id) is TickResult.FINISHED
+    record = _run_file(env, run_id)
+    assert record["contract_version"] == "1.3"
+    _valid(record)
+    (staged,) = env.executor.staged_records
+    assert staged["contract_version"] == report_contract
+    disc = next(s for s in staged["slots"] if s["slot"] == "disconnection")
+    if report_contract == "1.3":
+        assert staged["platform"] == record["platform"]
+        assert disc["implementation"]["citations"] == DISC_CITATIONS
+    else:
+        assert "citation" not in staged["platform"]
+        assert "citations" not in disc["implementation"]
+        assert staged["plan"] == record["plan"]  # the 1.2 fields stay
+    _valid(staged)
+
+
+def test_platform_citation_is_built_from_citation_cff(tmp_path):
+    cff = tmp_path / "CITATION.cff"
+    cff.write_text(
+        "\n".join(
+            [
+                "cff-version: 1.2.0",
+                "title: Example platform",
+                "authors:",
+                "  - name: Example Lab",
+                "  - family-names: Doe",
+                "    given-names: Alex",
+                "doi: 10.0000/example",
+                "repository-code: https://example.org/code",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert run_provenance.platform_citation("1.2.3", cff) == (
+        "Example Lab; Doe, Alex. Example platform (version 1.2.3). "
+        "https://doi.org/10.0000/example https://example.org/code"
+    )
+    assert run_provenance.platform_citation("1.2.3", tmp_path / "missing.cff") is None
+    # The repository's own file gives a citation.
+    assert run_provenance.platform_citation("0.0.0-dev").startswith(
+        "Computational Neuroimaging Lab. stroke-server"
+    )
+

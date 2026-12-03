@@ -1,6 +1,6 @@
 # Presets and run plans 1.2 (`presets/<id>.yaml`)
 
-Status: normative. Contract version `1.2` (new in 1.2). Decision record: [ADR-0018](../adr/0018-presets-free-mode-external-tools.md); design: [run-plans.md](../design/run-plans.md).
+Status: normative. Contract version `1.3` (new in 1.2, unchanged in 1.3). Decision record: [ADR-0018](../adr/0018-presets-free-mode-external-tools.md); design: [run-plans.md](../design/run-plans.md).
 Schema: [`contracts/schemas/v1/preset.schema.json`](../../contracts/schemas/v1/preset.schema.json). Worked example: [`contracts/examples/preset-mni-mask-analysis.yaml`](../../contracts/examples/preset-mni-mask-analysis.yaml); its plan record: [`provenance-run-plan.json`](../../contracts/examples/provenance-run-plan.json).
 
 A run is created from a pipeline ([pipeline.md](pipeline.md)) plus a **plan request**: a set of **targets**, each *required* or *if available*. The orchestrator closes the targets over the pipeline's wiring for the run's input set ([4](#4-static-plan-closure)); slots outside the closure are skipped with reason `not_requested`. A **preset** is a reviewed, versioned plan request stored as a file; **free mode** is a plan request whose targets the user chooses (allowed by deployment policy, not part of this contract). A request with neither a preset nor targets is the **full plan** (rule R0), the behaviour of contract 1.1.

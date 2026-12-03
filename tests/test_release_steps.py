@@ -91,7 +91,7 @@ def test_targets_cover_the_registry_once_per_step():
     reg = registry_tool.load(HERE)[1]
     keys = [t.key for t in release.targets(reg)]
     assert len(keys) == len(set(keys))
-    assert "research-report@0.5.1" in keys and "flnm-fast@3.0.0" in keys
+    assert "research-report@0.6.0" in keys and "flnm-fast@3.0.0" in keys
     assert all(t.repository.startswith(NS + "/step-") for t in release.targets(reg))
 
 
@@ -322,7 +322,7 @@ def test_run_release_collects_digests_and_stops_at_the_first_failure(
     monkeypatch.setattr(release, "release_one", fake_one)
     with pytest.raises(release.ReleaseFailed) as info:
         release.run_release(None, ctx)
-    assert seen == ["lesion-qc@1.0.0", "ct-lesion-to-mni152@1.0.1"]
+    assert seen == ["lesion-qc@1.0.0", "ct-lesion-to-mni152@1.0.2"]
     assert list(info.value.digests) == ["lesion-qc@1.0.0"]
     assert info.value.report[-1]["status"] == "failed"
 
@@ -343,7 +343,14 @@ def test_summary_marks_dry_runs():
 # were pinned from release run 45628376765.
 # REPORT-02: research-report 0.5.0 (synthetic example input stated on the first page).
 # REPORT-03: research-report 0.5.1 (optional fields of the inputs read with their schema defaults).
-UNRELEASED: set[str] = set()  # all pinned (lnm-tracts 1.1.0, research-report 0.5.0 and 0.5.1)
+# CITE-01: research-report 0.6.0, lnm-tracts 1.1.1, cognet-stroke 1.1.1 and ct-lesion-to-mni152
+# 1.0.2 (contract 1.3 citations; code and results of the other three unchanged).
+UNRELEASED = {
+    "research-report@0.6.0",
+    "lnm-tracts@1.1.1",
+    "cognet-stroke@1.1.1",
+    "ct-lesion-to-mni152@1.0.2",
+}
 
 
 def test_committed_registry_has_real_digests_except_unreleased_steps():

@@ -23,6 +23,8 @@ rebuilt (a step version identifies one image). The manifest also names the image
 the step is actually published to (`step-ct-lesion-to-mni152`; 1.0.0 named a repository that was
 never used).
 
+**1.0.2 (patch, contract 1.3, card CITE-01).** The manifest declares contract 1.3 and lists `citations`, the references to cite for this step (the COGNET-STROKE preprint and the two references of the CTLesion2MNI152 README: the CT-to-MRI registration method and the CT template), which the platform copies into the run record and the research report lists in its "How to cite" section. Code and results are those of 1.0.1. The DOI of the COGNET-STROKE preprint is left out until the authors confirm it: the upstream READMEs show one DOI and link to another (TODO in `step.yaml`).
+
 ## Licences
 
 - The wrapper is MIT, like the rest of the platform. The CTLesion2MNI152 package is MIT.

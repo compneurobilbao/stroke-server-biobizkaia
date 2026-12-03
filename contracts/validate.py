@@ -33,7 +33,7 @@ from jsonschema.exceptions import SchemaError
 from referencing import Registry, Resource
 
 CONTRACT_MAJOR = 1
-CONTRACT_MINOR = 2
+CONTRACT_MINOR = 3
 CONTRACT_VERSION = f"{CONTRACT_MAJOR}.{CONTRACT_MINOR}"
 
 CONTRACTS_DIR = Path(__file__).resolve().parent
@@ -83,6 +83,10 @@ REJECTION_CATEGORIES = ("input_rejected", "qc_failed")
 RULES_1_1 = 1
 # First minor version with presets, run plans, upstream blocks and input origins (ADR-0018).
 RULES_1_2 = 2
+# First minor version with citations: step manifest `citations`, and in run records the
+# platform citation, implementation.citations and the citation and licence of slot bundles
+# (ADR-0019).
+RULES_1_3 = 3
 
 
 def contract_minor(value: Any) -> int:
@@ -102,6 +106,11 @@ def rules_1_2(doc: dict) -> bool:
     """True if the document declares contract 1.2 or later (fields and values added by
     ADR-0018 are accepted only then)."""
     return contract_minor(doc.get("contract_version")) >= RULES_1_2
+
+
+def rules_1_3(doc: dict) -> bool:
+    """True if the document declares contract 1.3 or later (citations, ADR-0019)."""
+    return contract_minor(doc.get("contract_version")) >= RULES_1_3
 
 
 def declared_error_codes(step: dict) -> dict[str, str]:
@@ -340,6 +349,8 @@ def check_step(data: dict, types: dict) -> list[str]:
                 f"upstream: '{upstream['name']}' must also be listed in licence.third_party "
                 f"with spdx '{upstream['licence']}'"
             )
+    if "citations" in data and not rules_1_3(data):
+        errs.append("citations: requires contract_version 1.3")
     bundle_names = [b["name"] for b in data.get("bundles", [])]
     for d in _duplicates(bundle_names):
         errs.append(f"duplicate bundle requirement '{d}'")
@@ -645,6 +656,8 @@ def check_provenance(data: dict) -> list[str]:
     if data["status"] != "running" and "finished_at" not in data:
         errs.append("finished_at is required once the run is no longer running")
     errs.extend(_run_plan_errors(data))
+    if not rules_1_3(data):
+        errs.extend(f"{f} requires contract_version 1.3" for f in _run_1_3_fields(data))
     return errs
 
 
@@ -665,6 +678,21 @@ def _run_1_2_fields(data: dict) -> list[str]:
             used.append(f"slot '{s['slot']}': chosen_by 'preset'")
         if "upstream" in impl:
             used.append(f"slot '{s['slot']}': implementation.upstream")
+    return used
+
+
+def _run_1_3_fields(data: dict) -> list[str]:
+    """Fields of a RunProvenance record that contract 1.3 introduced (citations)."""
+    used = []
+    if "citation" in data["platform"]:
+        used.append("platform.citation")
+    for s in data["slots"]:
+        if "citations" in s.get("implementation", {}):
+            used.append(f"slot '{s['slot']}': implementation.citations")
+        for b in s.get("bundles", []):
+            for key in ("citation", "licence"):
+                if key in b:
+                    used.append(f"slot '{s['slot']}': bundle '{b['name']}' {key}")
     return used
 
 
@@ -1483,6 +1511,8 @@ def cross_check(docs: list[Document], strict: bool) -> list[Issue]:
                         issues.append(Issue(str(d.path), "cross", f"steps/{i}: {e}"))
             for e in _run_upstream_vs_steps(d.data, steps):
                 issues.append(Issue(str(d.path), "cross", e))
+            for e in _run_citations_vs_docs(d.data, steps, bundles):
+                issues.append(Issue(str(d.path), "cross", e))
     issues.extend(_cross_check_presets(docs, steps, strict))
     return issues
 
@@ -1507,6 +1537,39 @@ def _run_upstream_vs_steps(run: dict, steps: dict) -> list[str]:
                 f"slot '{rec['slot']}': the step manifest has an upstream block, which the "
                 f"slot record must copy"
             )
+    return errs
+
+
+def _run_citations_vs_docs(run: dict, steps: dict, bundles: dict) -> list[str]:
+    """1.3: implementation.citations is the manifest's citations, and the citation and
+    licence of a slot bundle are those of its bundle.yaml (provenance.md 3.1)."""
+    if not rules_1_3(run):
+        return []
+    errs = []
+    for rec in run["slots"]:
+        impl = rec.get("implementation")
+        if impl is None:
+            continue
+        sdoc = steps.get((impl["step"]["name"], impl["step"]["version"]))
+        if sdoc is not None and impl.get("citations") != sdoc.data.get("citations"):
+            errs.append(
+                f"slot '{rec['slot']}': implementation.citations differs from the step "
+                f"manifest's citations"
+            )
+        for b in rec.get("bundles", []):
+            bdoc = bundles.get((b["id"], b["version"]))
+            if bdoc is None:
+                continue
+            expected = {
+                "citation": bdoc.data.get("citation"),
+                "licence": bdoc.data["licence"]["spdx"],
+            }
+            for key, value in expected.items():
+                if b.get(key) != value:
+                    errs.append(
+                        f"slot '{rec['slot']}': bundle '{b['name']}' {key} differs from "
+                        f"its bundle.yaml"
+                    )
     return errs
 
 

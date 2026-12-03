@@ -20,6 +20,11 @@ What the platform does:
 - **Citation metadata.** [`CITATION.cff`](../CITATION.cff) (Citation File Format 1.2.0) and
   [`codemeta.json`](../codemeta.json) (CodeMeta 3.0) describe the platform, with the lab as the
   author; a test checks both against a schema and against the platform version.
+- **How to cite a run.** Since contract 1.3 ([adr/0019](adr/0019-contract-1-3-citations.md)) the
+  run record carries the platform citation (built from `CITATION.cff` with the platform version
+  of the run), the references each step declares in its manifest (`citations`) and the citation
+  and licence of every bundle used. The research report (0.6.0) ends with a "How to cite"
+  section built from them, in English and Spanish.
 
 Gaps:
 
@@ -87,8 +92,9 @@ What the platform does:
 
 Gaps:
 
-- The research report does not yet have a "how to cite" section. The step implementations and
-  their digests are in the report's provenance table, but bundle citations and licences are not
-  in the run record the report reads (bundles appear only with id, version and digest), so adding
-  them needs a contract change and is a follow-up.
+- The "How to cite" section of the report is only as complete as the run record: runs recorded
+  before contract 1.3, and steps or bundles that declare no citation (lesion-qc and the report
+  itself, cited through the platform; flnm-fast, whose engine has no publication), are listed
+  with their versions and marked as not stated. The citation of the COGNET-STROKE publication
+  is given without a DOI until the authors confirm it.
 - The PROV export is served by the API and is not one of the run's stored artefacts.

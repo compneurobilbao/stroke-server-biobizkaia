@@ -13,7 +13,7 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 
-REPORT_VERSION = "1.3"
+REPORT_VERSION = "1.4"
 RESEARCH_USE_ONLY = "For research use only, not for clinical decisions."
 # analysis section of the report -> pipeline slot that produces its input
 SECTION_SLOTS = {
@@ -272,7 +272,8 @@ def provenance_section(run: dict) -> dict:
             "run_id": run["run_id"],
             "case_id": run["case_id"],
             "pipeline": run["pipeline"],
-            "platform": run["platform"],
+            # version fields only: the platform citation (contract 1.3) is in ``citations``
+            "platform": {k: run["platform"][k] for k in ("version", "artefact_types_version")},
             "status": run["status"],
             "created_at": run["created_at"],
             "seed": run.get("seed"),
@@ -366,6 +367,85 @@ def mark_not_requested(section: dict, run: dict, key: str) -> dict:
     return section
 
 
+# --- how to cite (contract 1.3 records) -------------------------------------------------
+
+
+def _used(slot: dict, run: dict, generator: dict) -> bool:
+    """A selected slot whose results the run used: the report's own step, or a slot with a
+    succeeded attempt, or one the record has no attempt for (it says nothing against it).
+    Slots whose recorded attempts all failed are left out."""
+    if slot.get("status") != "selected":
+        return False
+    step = slot["implementation"]["step"]
+    if (step["name"], step["version"]) == (generator["name"], generator["version"]):
+        return True
+    outcomes = [
+        (st.get("execution") or {}).get("outcome")
+        for st in run.get("steps", [])
+        if st["slot"] == slot["slot"]
+    ]
+    return not outcomes or "succeeded" in outcomes
+
+
+def citations_section(run: dict, generator: dict) -> dict:
+    """What to cite for this run: the platform, every step it used with its version and
+    the references its manifest declares (``implementation.citations``, contract 1.3) and
+    the upstream citation of a wrapped tool (1.2), and every reference bundle it used with
+    its citation and licence (1.3). A record of an older contract, or an entry that
+    declares nothing, gives the entry with what is known: ``citation`` null or
+    ``citations`` empty."""
+    platform = run.get("platform") or {}
+    steps = []
+    bundles: dict[tuple[str, str], dict] = {}
+    for s in run.get("slots", []):
+        if not _used(s, run, generator):
+            continue
+        impl = s["implementation"]
+        entry = {
+            "slot": s["slot"],
+            "step_name": impl["step"]["name"],
+            "step_version": impl["step"]["version"],
+            "stub": bool(impl.get("stub", False)),
+            "citations": list(impl.get("citations", [])),
+        }
+        upstream = impl.get("upstream")
+        if upstream:
+            entry["upstream"] = {
+                "name": upstream["name"],
+                "version": upstream["version"],
+                "citation": upstream.get("citation"),
+            }
+        steps.append(entry)
+        for b in s.get("bundles", []):
+            bundles.setdefault(
+                (b["id"], b["version"]),
+                {
+                    "id": b["id"],
+                    "version": b["version"],
+                    "citation": b.get("citation"),
+                    "licence": b.get("licence"),
+                },
+            )
+    return {
+        "platform": {"version": platform.get("version"), "citation": platform.get("citation")},
+        "steps": steps,
+        "bundles": [bundles[k] for k in sorted(bundles)],
+    }
+
+
+def citations_complete(citations: dict) -> bool:
+    """True when the platform and every listed step and bundle declare a citation (a step
+    counts as cited by its own citations or by the upstream citation of its wrapped tool;
+    stubs need none)."""
+    if not citations["platform"]["citation"]:
+        return False
+    for s in citations["steps"]:
+        if s["stub"] or s["citations"] or (s.get("upstream") or {}).get("citation"):
+            continue
+        return False
+    return all(b["citation"] for b in citations["bundles"])
+
+
 # --- whole report --------------------------------------------------------------------
 
 
@@ -382,10 +462,15 @@ def build_report(
     plan: dict | None = None,
     external_tools: list[dict] | None = None,
     declared_origins: list[dict] | None = None,
+    citations: dict | None = None,
 ) -> dict:
     """``plan``, ``external_tools`` and ``declared_origins`` are added to the report only
     when the run record has something to say, so a report of a 1.0 or 1.1 record has the
-    content of report version 1.0 apart from the version fields."""
+    content of report version 1.0 apart from the version fields and ``citations``.
+    ``citations`` (report 1.4, ``citations_section``) is always present: a call without
+    it states nothing known."""
+    if citations is None:
+        citations = citations_section({}, step)
     sections = {
         "lesion": lesion["status"],
         "functional_disconnection": functional["status"],
@@ -405,6 +490,8 @@ def build_report(
         notes.append("input_origin_declared_by_user")
     if has_example_input(declared_origins):
         notes.append("synthetic_example_input")
+    if not citations_complete(citations):
+        notes.append("citations_incomplete")
     report = {
         "kind": "ResearchReport",
         "report_version": REPORT_VERSION,
@@ -420,6 +507,7 @@ def build_report(
         "cognitive_profile": cognet,
         "provenance": run_provenance,
         "inputs": inputs,
+        "citations": citations,
     }
     if plan is not None:
         report["plan"] = plan

@@ -1,6 +1,6 @@
 # Versioning and compatibility
 
-Status: normative. Contract version `1.2`.
+Status: normative. Contract version `1.3`.
 
 Six things carry versions: the contract itself (all schemas together), steps, pipelines, presets, bundles and the artefact type registry. Every version except the contract version is a [Semantic Versioning 2.0](https://semver.org/) string `MAJOR.MINOR.PATCH` with an optional pre-release suffix and no build metadata.
 
@@ -17,7 +17,7 @@ Non-breaking (**additive**) changes add optional fields, enum values or types, w
 
 ## 2. The contract version
 
-1. `contract_version` is `"MAJOR.MINOR"` and is the same for all seven schemas (`step`, `pipeline`, `bundle`, `provenance`, `error`, `artefact-types` and, from 1.2, `preset`). Every document carries it. This specification is `1.2`.
+1. `contract_version` is `"MAJOR.MINOR"` and is the same for all seven schemas (`step`, `pipeline`, `bundle`, `provenance`, `error`, `artefact-types` and, from 1.2, `preset`). Every document carries it. This specification is `1.3`.
 2. Schemas live in `contracts/schemas/v<MAJOR>/`. A minor release edits them in place with additive changes only; a major release creates a new directory.
 3. A minor contract change MUST only relax the schemas, so that every document valid under `1.N` is valid under `1.M` for M > N.
 4. **Compatibility rule.** A component that implements contract `X.Y` (orchestrator, SDK, validator) MUST accept a document whose `contract_version` is `X.Z` with Z ≤ Y, and MUST reject, with a message naming both versions, a document with another major version or with Z > Y. (`contracts/validate.py` declares the version it implements in `CONTRACT_MAJOR`/`CONTRACT_MINOR`.)
@@ -25,7 +25,7 @@ Non-breaking (**additive**) changes add optional fields, enum values or types, w
 6. A contract change after F0-10 requires a new ADR (plan section 7). A major change requires a migration note listing the steps and pipelines to update; the platform SHOULD support the previous major version for at least one platform release.
 
 7. There is no patch level: a correction that changes what any component accepts, emits or must do is a minor (or major) version; a text-only correction that changes nothing of that is not versioned.
-8. A document keeps the rules of the minor version it declares. Rules added in a minor version that would reject documents valid under an earlier one apply only to documents declaring that minor version or later (in 1.1: reserved-code categories and empty outputs on failure, [step-contract.md](step-contract.md#44-reserved-error-codes); in 1.2: the `Preset` document, the plan fields and values of `RunProvenance` and declared input origins, [provenance.md](provenance.md#3-runprovenance), and the `upstream` block of a step manifest, [step-contract.md](step-contract.md#18-external-tools-the-upstream-block)). A document that uses a field or value added in a minor version MUST declare that version or later.
+8. A document keeps the rules of the minor version it declares. Rules added in a minor version that would reject documents valid under an earlier one apply only to documents declaring that minor version or later (in 1.1: reserved-code categories and empty outputs on failure, [step-contract.md](step-contract.md#44-reserved-error-codes); in 1.2: the `Preset` document, the plan fields and values of `RunProvenance` and declared input origins, [provenance.md](provenance.md#3-runprovenance), and the `upstream` block of a step manifest, [step-contract.md](step-contract.md#18-external-tools-the-upstream-block); in 1.3: `citations` of a step manifest, [step-contract.md](step-contract.md#19-citations), and the citation fields of `RunProvenance`, [provenance.md](provenance.md#31-slot-records)). A document that uses a field or value added in a minor version MUST declare that version or later.
 
 *Rationale for one version for all schemas:* the documents reference each other (a pipeline embeds step identities, provenance embeds errors and bundle records); a single number makes "which contract does this step implement" one answer.
 
@@ -36,6 +36,7 @@ Non-breaking (**additive**) changes add optional fields, enum values or types, w
 | `1.0` | First release. | [ADR-0001](../adr/0001-step-contract.md) |
 | `1.1` | Reserved error codes `input_missing`, `input_format_invalid`, `invalid_parameters`, `terminated`; parameters of rejected and failed records not checked against the schema; empty `outputs` and no output files on exit 10; `SIGTERM` exit code and report; optional `reference_test.generator` for generated fixtures; `software[]` stated to be free-form. | [ADR-0017](../adr/0017-contract-1-1-sdk-gaps.md) |
 | `1.2` | New `Preset` document and schema, rules P1-P8 and the static plan closure ([presets.md](presets.md)); `RunProvenance.plan`, slot reason `not_requested`, `chosen_by: preset`, slot `plan_role` and `implementation.upstream`, declared `inputs[].origin`; optional `upstream` block in `step.yaml`. All additive; 1.0 and 1.1 documents stay valid. | [ADR-0018](../adr/0018-presets-free-mode-external-tools.md) |
+| `1.3` | Optional `citations` in `step.yaml`; in `RunProvenance`, optional `platform.citation`, `implementation.citations` and the `citation` and `licence` of slot bundles. All additive; 1.0 to 1.2 documents stay valid. | [ADR-0019](../adr/0019-contract-1-3-citations.md) |
 
 ## 3. Steps
 

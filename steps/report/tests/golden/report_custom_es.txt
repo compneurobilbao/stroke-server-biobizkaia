@@ -3,7 +3,7 @@ Solo para uso en investigación, no para decisiones clínicas. Los valores de es
 investigación y no se han validado para diagnóstico, pronóstico ni tratamiento. Ejecución
 2b8f4c1d-7a3e-4d95-b6c0-5e1a9d3f7c28 Caso c3a81f40-5e92-4b6d-8a17-2f9b0c6d4e85 Flujo de procesamiento stroke-
 lnm 0.3.0 Versión de la plataforma 0.3.0 (tipos de artefacto 1.0.0) Conjunto de entradas mni-mask Ejecución
-creada 2026-11-13T11:00:00Z Generador del informe research-report 0.5.1 1. Resumen Sección Estado Lesión
+creada 2026-11-13T11:00:00Z Generador del informe research-report 0.6.0 1. Resumen Sección Estado Lesión
 disponible Mapa de desconexión funcional no solicitado en este plan Desconexión de tractos no solicitado en
 este plan Perfil cognitivo no solicitado en este plan Volumen de la lesión 12.128 mL, hemisferio: Izquierdo, 1
 componente(s) conexo(s). Plan de análisis Plan personalizado: el usuario eligió los resultados indicados
@@ -39,4 +39,13 @@ c537306779f57d9fd5dc718f4e721849df2d06fd7a1c45c1062340b56a7f61 60 1261 run_prove
 90951475d552009437dd8a879d764b44efa079a8d03f32820042a83de242d3 ce 4747
 tract_disconnectiontract_disconnectionno proporcionado - 6. Notas Este documento es solo para uso en
 investigación, no para decisiones clínicas. El contenido legible por máquina de este informe está en
-report.json; sus bytes son la base del sellado. • •
+report.json; sus bytes son la base del sellado. • • El registro de la ejecución no indica una cita para todos
+los elementos de la sección 7 (por ejemplo, un registro de un contrato anterior, o un paso o paquete que no
+declara ninguna); cite esos elementos por su nombre y versión. 7. Cómo citar Si usa estos resultados, cite la
+plataforma, cada paso indicado a continuación con su versión y las referencias que declara, y cada paquete de
+datos de referencia indicado a continuación según los términos de su licencia. Las versiones y los resúmenes
+(digest) de las imágenes están en la sección 5. 7.1 Plataforma stroke-server 0.3.0: el registro de la
+ejecución no indica ninguna cita. 7.2 Pasos Ranura Paso Referencias que citar lesion-intakelesion-qc 1.0.0 No
+declara referencias; cite el paso por su nombre y versión. report research-report 0.3.0No declara referencias;
+cite el paso por su nombre y versión. 7.3 Paquetes de datos de referencia Los pasos de esta ejecución no
+usaron ningún paquete de datos de referencia. •

@@ -1,6 +1,6 @@
 # Pipeline definition 1.2 (`pipeline.yaml`)
 
-Status: normative. Contract version `1.2` (this document is unchanged since 1.0). Decision records: [ADR-0002](../adr/0002-declarative-pipelines-own-orchestrator.md), [ADR-0015](../adr/0015-selectable-implementations-per-slot.md).
+Status: normative. Contract version `1.3` (this document is unchanged since 1.0). Decision records: [ADR-0002](../adr/0002-declarative-pipelines-own-orchestrator.md), [ADR-0015](../adr/0015-selectable-implementations-per-slot.md).
 Schema: [`contracts/schemas/v1/pipeline.schema.json`](../../contracts/schemas/v1/pipeline.schema.json). Worked example: [`contracts/examples/pipeline-stroke-lnm.yaml`](../../contracts/examples/pipeline-stroke-lnm.yaml).
 
 A pipeline is a small directed acyclic graph of **slots**. A slot is a named position defined by the artefact types it consumes and produces; any step whose manifest declares `provides: <slot>` and matches the slot's ports can fill it. The pipeline file lists, per slot, the implementations that are *allowed* (by image digest); a deployment *enables* a subset of them; the user *chooses* one per slot when creating a run.

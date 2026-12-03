@@ -202,7 +202,9 @@ def test_run_inputs_and_provenance_carry_the_declared_origin(v1):
     prov = v1.client.get(
         f"/api/v1/runs/{run['id']}/provenance", headers=v1.alice
     ).json()
-    assert prov["contract_version"] == "1.2"
+    # contract 1.3 since CITE-01 (the platform citation); origins are 1.2 fields
+    assert prov["contract_version"] == "1.3"
+    assert "stroke-server" in prov["platform"]["citation"]
     assert {i["name"]: i.get("origin") for i in prov["inputs"]} == expected
     assert contract.schema_errors(prov, "provenance") == []
     assert contract.check_provenance(prov) == []

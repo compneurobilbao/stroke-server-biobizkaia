@@ -6,7 +6,7 @@ Pipeline slot `report`: builds the research report of a run from the outputs of 
 |---|---|---|---|
 | `lesion_qc` | `lesion_qc` | yes | run rejected (`input_missing`) |
 | `lesion_mask` | `lesion_mask_mni` | yes | run rejected |
-| `run_provenance` | `run_provenance` (validated against the 1.2 schemas copied into the image; records of contract 1.0 to 1.2) | yes | run rejected |
+| `run_provenance` | `run_provenance` (validated against the 1.3 schemas copied into the image; records of contract 1.0 to 1.3) | yes | run rejected |
 | `ct_mni` | `ct_mni` | no | figures use the MNI152 template bundled with nilearn |
 | `fdisconnection_map` | `fdisconnection_map` | no | the section says the input was not provided |
 | `tract_disconnection` | `tract_disconnection` (TSV: `tract`, `disconnection`) | no | the section says tract disconnection is not part of this analysis (QC-only report, version 0.2.0); `report.json` has `{status: absent}` as for the other optional sections |
@@ -38,6 +38,15 @@ These keys and the sections 5.4 and 5.5 exist only when the record has the infor
 
 - Every field that an input schema leaves optional is read with its schema default. 0.5.0 failed with a Jinja2 `UndefinedError` (the templates use `StrictUndefined`) on a COGNET profile without `bundle.synthetic`, which `cognet-stroke` writes only for a synthetic bundle, so a run with a real concept-maps bundle had no report. An absent `synthetic` now means not synthetic, and `report.json` always carries `cognitive_profile.bundle.synthetic` (`report_version` stays 1.3). Inputs that 0.5.0 accepted give the same content apart from `generator.version`.
 - Tests stage, for every run record in `tests/data`, the smallest cognet profile and run record their schemas accept (every member whose removal keeps the document valid is dropped) and a lesion QC with only the fields the report requires, and render both languages; a PDF test checks the text of that case.
+
+## Version 0.6.0: how to cite (contract 1.3)
+
+- The step declares contract 1.3 ([ADR-0019](../../docs/adr/0019-contract-1-3-citations.md)) and the report ends with section 7 "How to cite" (Spanish template: "Cómo citar"). `report.json` (`report_version` 1.4) has the required key `citations`, built only from the run record:
+  - `platform`: the platform version and `platform.citation` of the record (built by the platform from its `CITATION.cff`);
+  - `steps`: every selected slot whose results the run used (the report's own step, a slot with a succeeded attempt, or one the record has no attempt for; slots whose attempts all failed are left out), in slot order, with the step version, the references its manifest declares (`implementation.citations`) and, for a wrapper, the upstream tool's citation;
+  - `bundles`: the reference bundles of those slots, once per id and version, with the `citation` and `licence` of their `bundle.yaml`.
+- What the record does not state is `null` (or an empty list) in `report.json` and "not stated" in the PDF, with the note `citations_incomplete`; a record of contract 1.0 to 1.2 (or a step or bundle without a citation) therefore still gives a report. The platform citation is reported only in `citations` (`provenance.run.platform` keeps the version fields).
+- Tests: `tests/data/run_provenance_citations.json` (a 1.3 record with example citations, not real references) gives `tests/golden/report_citations_en.json` and the PDF texts `report_citations_{en,es}.txt`; the 1.0 to 1.2 records give the section with what they state, in both languages.
 
 ## Outputs
 

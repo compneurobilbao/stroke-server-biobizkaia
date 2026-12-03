@@ -107,9 +107,10 @@ def run(ctx: StepContext) -> None:
         inputs.append(rec)
     inputs.sort(key=lambda r: r["port"])
 
+    generator = {"name": ctx.manifest.name, "version": ctx.manifest.version}
     report = model.build_report(
         language=language,
-        step={"name": ctx.manifest.name, "version": ctx.manifest.version},
+        step=generator,
         run_provenance=provenance,
         inputs=inputs,
         lesion=lesion,
@@ -119,6 +120,7 @@ def run(ctx: StepContext) -> None:
         plan=_guard("run_provenance", model.plan_section, run_doc),
         external_tools=_guard("run_provenance", model.external_tools_section, run_doc),
         declared_origins=_guard("run_provenance", model.declared_origins_section, run_doc),
+        citations=_guard("run_provenance", model.citations_section, run_doc, generator),
     )
 
     ct_mni = ctx.input_path("ct_mni") if ctx.has_input("ct_mni") else None

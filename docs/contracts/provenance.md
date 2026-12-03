@@ -1,7 +1,7 @@
-# Provenance records 1.2 (`provenance.json`)
+# Provenance records 1.3 (`provenance.json`)
 
-Status: normative. Contract version `1.2` (`RunProvenance` gains the plan record and declared input origins in 1.2, [ADR-0018](../adr/0018-presets-free-mode-external-tools.md); `StepProvenance` is unchanged since 1.1). Schema: [`contracts/schemas/v1/provenance.schema.json`](../../contracts/schemas/v1/provenance.schema.json).
-Worked examples: [`provenance-step.json`](../../contracts/examples/provenance-step.json), [`provenance-step-rejected.json`](../../contracts/examples/provenance-step-rejected.json), [`provenance-run.json`](../../contracts/examples/provenance-run.json), [`provenance-run-plan.json`](../../contracts/examples/provenance-run-plan.json) (1.2, a run created from a preset).
+Status: normative. Contract version `1.3` (`RunProvenance` gains the plan record and declared input origins in 1.2, [ADR-0018](../adr/0018-presets-free-mode-external-tools.md), and the citations of the platform, the steps and the bundles in 1.3, [ADR-0019](../adr/0019-contract-1-3-citations.md); `StepProvenance` is unchanged since 1.1). Schema: [`contracts/schemas/v1/provenance.schema.json`](../../contracts/schemas/v1/provenance.schema.json).
+Worked examples: [`provenance-step.json`](../../contracts/examples/provenance-step.json), [`provenance-step-rejected.json`](../../contracts/examples/provenance-step-rejected.json), [`provenance-run.json`](../../contracts/examples/provenance-run.json), [`provenance-run-plan.json`](../../contracts/examples/provenance-run-plan.json) (1.2, a run created from a preset), [`provenance-run-citations.json`](../../contracts/examples/provenance-run-citations.json) (1.3, the same run with citations).
 
 There are two kinds of record, in one schema:
 
@@ -44,7 +44,7 @@ The orchestrator, when collecting, MUST validate the record against the schema, 
 |---|---|---|
 | `run_id`, `case_id` | Opaque platform UUIDs. | case store, API |
 | `pipeline` | `{id, version, sha256}`; `sha256` of the exact `pipeline.yaml` bytes used. | report, audit |
-| `platform` | `{version, artefact_types_version}`: platform release and artefact type registry version. | audit |
+| `platform` | `{version, artefact_types_version, citation}`: platform release and artefact type registry version; *1.3*, optional: `citation`, how to cite the platform (built by the platform from its `CITATION.cff` with the platform version of the run). | audit, report |
 | `status` | `running`, `succeeded`, `failed`, `canceled`. `finished_at` is present unless `running`. | API, report |
 | `created_at`, `finished_at` | Run timestamps. | API |
 | `seed` | Run seed (unsigned 32-bit), passed to every step that declares `seed`. Kept on resume and retry. | reproducibility |
@@ -59,7 +59,7 @@ The orchestrator, when collecting, MUST validate the record against the schema, 
 
 `{slot, status, reason, plan_role, implementation, bundles}`:
 
-- `status: selected` with `implementation {id, step {name, version}, image, stub, chosen_by, upstream}` and the resolved `bundles[]`; `chosen_by` is `user`, `deployment_default`, `pipeline_default` or (*1.2*) `preset` (D15: "the choice, image digest and model bundle are recorded in provenance"). *1.2:* `upstream` is a copy of the step manifest's `upstream` block ([step-contract.md §1.8](step-contract.md#18-external-tools-the-upstream-block)) and is present exactly when the manifest has one.
+- `status: selected` with `implementation {id, step {name, version}, image, stub, chosen_by, upstream, citations}` and the resolved `bundles[]`; `chosen_by` is `user`, `deployment_default`, `pipeline_default` or (*1.2*) `preset` (D15: "the choice, image digest and model bundle are recorded in provenance"). *1.2:* `upstream` is a copy of the step manifest's `upstream` block ([step-contract.md §1.8](step-contract.md#18-external-tools-the-upstream-block)) and is present exactly when the manifest has one. *1.3:* `citations` is a copy of the step manifest's `citations` ([step-contract.md §1.9](step-contract.md#19-citations)), present exactly when the manifest has them; each entry of `bundles[]` (`{name, id, version, content_digest}`) MAY add `citation` and `licence`, copies of the bundle's `citation` and `licence.spdx` ([bundles.md §2](bundles.md#2-fields)).
 - `status: skipped` with `reason` `condition_false`, `upstream_absent` or (*1.2*) `not_requested` (the slot is outside the run plan, [presets.md §4](presets.md#4-static-plan-closure)).
 - `status: unavailable` with `reason: no_implementation`.
 - *1.2:* `plan_role` (`target`, `upstream`, `if_available`, [presets.md §4.1](presets.md#41-plan-roles)) says why the slot is in the plan.
@@ -69,6 +69,8 @@ Rules for records declaring 1.2 (checked by `contracts/validate.py`):
 1. A record with `plan` gives every slot a `plan_role` except slots with reason `condition_false` or `not_requested`, which have none. A slot that is `unavailable` or `skipped` with `upstream_absent` has role `if_available` (a `target` or `upstream` slot without an implementation refuses the run).
 2. `plan_role`, reason `not_requested` and `chosen_by: preset` need `plan`; `not_requested` needs `plan.mode` `preset` or `free` and status `skipped`; `chosen_by: preset` needs `plan.mode: preset`.
 3. Records declaring 1.0 or 1.1 MUST NOT use `plan`, `plan_role`, `not_requested`, `chosen_by: preset`, `implementation.upstream` or `inputs[].origin`.
+4. *1.3:* records declaring 1.2 or earlier MUST NOT use `platform.citation`, `implementation.citations` or the `citation` and `licence` of a slot bundle. In a record declaring 1.3 a slot's `implementation.citations` equals the manifest's `citations`, and a slot bundle's `citation` and `licence` equal those of its `bundle.yaml` (checked by `contracts/validate.py` when the documents are given together). The platform writes the 1.3 fields all together: with the platform citation, every bundle record carries its licence and, when the bundle has one, its citation.
+5. A step reads the run record in the form of the contract it declares (versioning.md §2 rule 4): the platform relabels the record and leaves out the fields added after that version; the 1.3 fields are descriptive, so every record has a 1.2 form.
 
 ### 3.2 Step records
 
