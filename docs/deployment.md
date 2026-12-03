@@ -76,6 +76,8 @@ The per-attempt directory (`work_dir`) must be on a path that exists on the Dock
 
 `tests/test_docker_executor.py` covers the executor against a fake engine API. `tests/test_docker_executor_integration.py` runs the template step image end to end through a real proxy; the `docker-executor` CI job builds the image, pushes it to a throw-away local registry to obtain a digest, starts the proxy and runs it. To run it locally, start the proxy with the settings of `docker-compose.yml` on a published loopback port, push `steps/template/Dockerfile`'s image to a registry, and set `STROKE_TEST_DOCKER_PROXY_URL` and `STROKE_TEST_STEP_IMAGE`.
 
+Moving a deployment to another server: [operations/migration.md](operations/migration.md).
+
 ## Pipeline runs (opt-in `pipelines` profile)
 
 Pipeline runs are executed by the orchestrator (`run_pipeline`, `recover_pipeline_runs`). They are deployed behind the Compose profile `pipelines`. Without it, `docker compose config`, `make up` and every running service are the default stack: `api`, `worker` (default queue), `postgres`, `redis`, `mailpit`, `frontend`, `reverse-proxy`. Without the profile no pipeline run can execute.
