@@ -198,6 +198,9 @@ class OrchestratorConfig:
     # How long live attempts of a run whose pipeline is not loaded are left
     # alone before they are stopped and the run fails (pipeline_unavailable).
     pipeline_unavailable_grace_seconds: int = 3600
+    # How long a run may stay ``queued`` (never claimed) before the recovery task
+    # assumes its queue message was lost and re-enqueues it (orchestrator/queue_order.py).
+    queued_recovery_seconds: int = 3600
     # How long a tick waits for a job it could not record to stop after
     # canceling it, before leaving its cleanup to later ticks.
     discard_wait_seconds: float = 10.0
@@ -1566,7 +1569,9 @@ def _dec(value: float | None) -> Decimal | None:
 def stale_runs(
     db: Session, lease_seconds: int, now: datetime | None = None
 ) -> list[uuid.UUID]:
-    """Active non-legacy runs whose driver stopped heartbeating (crash recovery, 7.1)."""
+    """Active non-legacy runs whose heartbeat is older than the lease. The recovery task
+    uses ``orchestrator.queue_order.recover``, which treats never-claimed ``queued`` runs
+    differently (they wait in the queue, see there)."""
     now = now or utcnow()
     stale = now - timedelta(seconds=lease_seconds)
     return list(

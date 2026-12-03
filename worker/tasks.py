@@ -40,15 +40,29 @@ def run_pipeline(self, run_id: str) -> str:
 
 @celery_app.task(name="worker.tasks.recover_pipeline_runs")
 def recover_pipeline_runs() -> int:
-    """Re-enqueue active runs whose driver stopped heartbeating (data-model.md 7.1)."""
+    """Re-enqueue active runs that lost their driver or their queue message, keeping
+    their fair queue order (data-model.md 7.1, orchestrator/queue_order.py)."""
     from orchestrator.config import config_from_env
-    from orchestrator.engine import stale_runs
+    from orchestrator.queue_order import recover
+
+    config = config_from_env()
+
+    def send(run_id, priority, task_id):
+        options = {"args": [str(run_id)]}
+        if priority is not None:
+            options["priority"] = priority
+        if task_id is not None:
+            options["task_id"] = task_id
+        run_pipeline.apply_async(**options)
 
     db = SessionLocal()
     try:
-        run_ids = stale_runs(db, config_from_env().lease_seconds)
+        sent = recover(
+            db,
+            send,
+            lease_seconds=config.lease_seconds,
+            queued_recovery_seconds=config.queued_recovery_seconds,
+        )
     finally:
         db.close()
-    for run_id in run_ids:
-        run_pipeline.delay(str(run_id))
-    return len(run_ids)
+    return len(sent)

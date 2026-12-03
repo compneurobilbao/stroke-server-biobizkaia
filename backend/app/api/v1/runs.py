@@ -16,7 +16,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -60,6 +60,7 @@ from app.services.prov_export import MEDIA_TYPE as PROV_MEDIA_TYPE
 from app.services.prov_export import run_to_prov
 from orchestrator.actions import ActionRefused, cancel_run, resume_run
 from orchestrator.executors.base import Accounting
+from orchestrator.queue_order import fair_priority
 from orchestrator.planning import PresetRef, TargetRequest, reason_dict
 from orchestrator.resolution import RunRefused, create_run
 
@@ -154,32 +155,10 @@ def _slot(s: RunSlot, level: str | None = None):
     return read
 
 
-# Priority levels of the ``pipelines`` queue (0 is served first); must match
-# ``worker.celery_app.PIPELINE_PRIORITY_LEVELS``.
-QUEUE_PRIORITY_LEVELS = 10
-
-
-def fair_priority(db: Session, run: PipelineRun) -> int:
-    """Queue priority of ``run``: how many other active runs its creator already has,
-    capped at the lowest level. A user's first waiting run is served before the second
-    run of anybody else, so a batch of runs from one user does not hold back the others
-    (card UPLOAD-01). Within one level the queue stays first in, first out."""
-    others = db.scalar(
-        select(func.count())
-        .select_from(PipelineRun)
-        .where(
-            PipelineRun.created_by_user_id == run.created_by_user_id,
-            PipelineRun.status.in_(ACTIVE_STATUSES),
-            PipelineRun.id != run.id,
-        )
-    )
-    return min(int(others or 0), QUEUE_PRIORITY_LEVELS - 1)
-
-
 def _enqueue(db: Session, run: PipelineRun, queue: RunQueue) -> None:
-    """Enqueue the orchestrator task after commit, with the fair priority of the run. A
-    broker failure leaves the run queued; ``recover_pipeline_runs`` re-enqueues it once
-    its heartbeat is stale."""
+    """Enqueue the orchestrator task after commit, with the fair priority of the run
+    (``orchestrator.queue_order``). A broker failure leaves the run queued;
+    ``recover_pipeline_runs`` re-enqueues it after ``ORCHESTRATOR_QUEUED_RECOVERY_SECONDS``."""
     try:
         task_id = queue.enqueue(run.id, priority=fair_priority(db, run))
     except Exception:

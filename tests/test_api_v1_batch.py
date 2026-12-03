@@ -13,9 +13,9 @@ import pytest
 from sqlalchemy import select
 
 from app.api.v1 import deps
-from app.api.v1.runs import QUEUE_PRIORITY_LEVELS
 from app.core.config import Settings, get_settings
 from app.models import AuditEvent, PipelineRun
+from orchestrator.queue_order import PRIORITY_LEVELS as QUEUE_PRIORITY_LEVELS
 from tests.test_api_v1 import V1Env
 
 
@@ -156,3 +156,94 @@ def test_celery_has_one_list_per_priority_level():
     assert celery_app.conf.broker_transport_options["priority_steps"] == list(
         range(QUEUE_PRIORITY_LEVELS)
     )
+
+
+# ------------------------------------------------------------- crash recovery
+
+
+def _age_runs(env: V1Env, seconds: int, status: str | None = None) -> None:
+    from datetime import timedelta
+
+    from app.models._common import utcnow
+
+    with env.Session() as db:
+        for run in db.scalars(select(PipelineRun)):
+            run.updated_at = utcnow() - timedelta(seconds=seconds)
+            if status is not None:
+                run.status = status
+        db.commit()
+
+
+def _recover(env: V1Env, sent: list, **limits):
+    from orchestrator.queue_order import recover
+
+    with env.Session() as db:
+        return recover(
+            db,
+            lambda run_id, priority, task_id: sent.append((run_id, priority, task_id)),
+            lease_seconds=limits.get("lease", 600),
+            queued_recovery_seconds=limits.get("queued", 3600),
+        )
+
+
+def test_recovery_keeps_a_queued_batch_behind_another_users_first_run(v1):
+    """Runs waiting in the queue for hours are not "stale drivers": when the recovery
+    re-enqueues them (lost message), each keeps its fair level and the creation order,
+    so alice's batch stays behind bob's first run, and nothing is re-enqueued twice."""
+    v1.enable_all()
+    alice = [v1.start(mni_case(v1)).json()["id"] for _ in range(3)]
+    bob = v1.start(mni_case(v1, v1.bob), v1.bob).json()["id"]
+    _age_runs(v1, 2 * 3600)
+
+    sent: list = []
+    _recover(v1, sent)
+    assert [str(run_id) for run_id, _p, _t in sent] == [*alice, bob]
+    assert [p for _r, p, _t in sent] == [0, 1, 2, 0]
+    # What Redis serves first: lowest level, then first in.
+    served = [
+        str(run_id)
+        for _i, (run_id, _p, _t) in sorted(enumerate(sent), key=lambda x: (x[1][1], x[0]))
+    ]
+    assert served == [alice[0], bob, alice[1], alice[2]]
+
+    # The new message owns the lease; the run is not re-enqueued again at once.
+    with v1.Session() as db:
+        owners = {str(r.id): r.orchestrator_task_id for r in db.scalars(select(PipelineRun))}
+    assert all(owners[str(run_id)] == task for run_id, _p, task in sent)
+    again: list = []
+    _recover(v1, again)
+    assert again == []
+
+
+def test_recovery_leaves_runs_that_are_just_waiting_in_the_queue(v1):
+    v1.enable_all()
+    v1.start(mni_case(v1))
+    _age_runs(v1, 20 * 60)  # older than the lease, younger than the queued limit
+    sent: list = []
+    assert _recover(v1, sent) == []
+
+
+def test_recovery_restarts_a_running_run_without_driver_at_once(v1):
+    v1.enable_all()
+    run_id = v1.start(mni_case(v1)).json()["id"]
+    _age_runs(v1, 11 * 60, status="running")
+    sent: list = []
+    _recover(v1, sent)
+    assert [(str(r), p, t) for r, p, t in sent] == [(run_id, None, None)]
+
+
+def test_recovery_task_sends_priority_and_task_id(v1, monkeypatch):
+    from worker import tasks
+
+    v1.enable_all()
+    v1.start(mni_case(v1))
+    v1.start(mni_case(v1))
+    _age_runs(v1, 2 * 3600)
+    calls = []
+    monkeypatch.setattr(tasks, "SessionLocal", v1.Session)
+    monkeypatch.setattr(
+        tasks.run_pipeline, "apply_async", lambda **kw: calls.append(kw)
+    )
+    assert tasks.recover_pipeline_runs() == 2
+    assert [c["priority"] for c in calls] == [0, 1]
+    assert all(c["task_id"] for c in calls)

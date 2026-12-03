@@ -59,6 +59,7 @@ Only used when the Compose profile `pipelines` is enabled (see `docs/deployment.
 | `ORCHESTRATOR_POLL_SECONDS` | Poll interval of running attempts. | `5` |
 | `ORCHESTRATOR_MAX_ATTEMPTS` | Attempts per slot per start or resume. | `2` |
 | `ORCHESTRATOR_LEASE_SECONDS` | Heartbeat age after which another task may take a run over. | `600` |
+| `ORCHESTRATOR_QUEUED_RECOVERY_SECONDS` | How long a run may stay `queued` (never claimed by a worker) before the recovery task assumes its queue message was lost and re-enqueues it, at its fair priority. Runs that simply wait behind others are left alone until then. | `3600` |
 | `ORCHESTRATOR_WORKER_CONCURRENCY` | Pipeline runs one `pipeline-worker` drives at once. | `2` |
 | `PLATFORM_VERSION` | Platform version recorded on new runs. | `0.0.0-dev` |
 | `DOCKER_PROXY_URL` | Base URL of the socket proxy. | `http://docker-proxy:2375` |
