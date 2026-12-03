@@ -241,7 +241,7 @@ def _worker_health(
         return AdminServiceHealth(name="Worker", status="down", detail=worker_error)
     if not worker_stats:
         return AdminServiceHealth(
-            name="Worker", status="warning", detail="No response from Celery workers"
+            name="Worker", status="warning", detail="No response from Celery workers (pipeline-worker runs only with the pipelines profile)"
         )
     return AdminServiceHealth(
         name="Worker", status="ok", detail=f"{len(worker_stats)} worker(s)"
@@ -252,7 +252,7 @@ def _worker_capacity(
     settings: Settings,
     worker_stats: dict[str, Any] | None,
 ) -> dict[str, int]:
-    fallback_concurrency = max(1, settings.max_concurrent_processing_jobs)
+    fallback_concurrency = max(1, settings.orchestrator_worker_concurrency)
     if not worker_stats:
         return {
             "worker_replicas": 0,

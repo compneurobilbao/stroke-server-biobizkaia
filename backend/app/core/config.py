@@ -86,8 +86,9 @@ class Settings(BaseSettings):
     redis_password: str = ""
     storage_root: Path = Path("/app/data/studies")
     max_upload_size_mb: int = 1024
-    # Fallback worker concurrency shown by the admin dashboard when no worker answers.
-    max_concurrent_processing_jobs: int = 1
+    # Pipeline runs one pipeline-worker drives at once; the admin dashboard shows it as the
+    # worker concurrency when no worker answers.
+    orchestrator_worker_concurrency: int = 2
     cors_origins: str = "http://localhost,http://localhost:5173"
     auth_secret_key: str = DEFAULT_AUTH_SECRET_KEY
     # Explicit opt-in that lets the API start with the placeholder or a short signing key.

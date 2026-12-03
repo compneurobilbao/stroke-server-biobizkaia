@@ -603,6 +603,19 @@ class _Settings:
 # -------------------------------------------------------------------------- tests
 
 
+def test_run_page_url_strips_trailing_slash_and_handles_empty_base():
+    from orchestrator.events import run_page_url
+
+    rid = uuid.uuid4()
+
+    class S:
+        app_public_base_url = "https://platform.example.org/"
+
+    assert run_page_url(S, rid) == f"https://platform.example.org/runs/{rid}"
+    S.app_public_base_url = ""
+    assert run_page_url(S, rid) is None
+
+
 def test_pipeline_loading_validates_and_orders():
     pipeline = load_pipeline(PIPELINE_YAML.encode())
     assert pipeline.topological_order == ["intake", "normalisation", "disconnection"]
@@ -657,6 +670,8 @@ def test_success_records_slots_attempts_artefacts_provenance_and_notifies(tmp_pa
     assert not contract.schema_errors(record, "provenance")
     kinds = {n.event_type for n in db.scalars(select(Notification))}
     assert kinds == {"run_succeeded"}
+    for message in db.scalars(select(Notification.message)):
+        assert message.endswith(f"\n\nOpen it on the platform: http://localhost/runs/{run_id}")
     assert (
         db.scalar(
             select(AuditEvent.event_type).where(AuditEvent.pipeline_run_id == run_id)
@@ -718,6 +733,8 @@ def test_mid_pipeline_failure_then_resume_keeps_succeeded_slots(tmp_path):
             "run_failed"
         }
         assert db.scalar(select(Notification.case_id)) is not None
+        for message in db.scalars(select(Notification.message)):
+            assert message.endswith(f"/runs/{run_id}")
 
     with env.Session() as db:
         result = resume_run(

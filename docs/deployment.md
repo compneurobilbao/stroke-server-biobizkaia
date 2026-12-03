@@ -20,10 +20,7 @@ flowchart TB
   Nginx --> API[api :8000]
   API --> Postgres[(postgres)]
   API --> Redis[(redis)]
-  Worker[worker] --> Redis
-  Worker --> Postgres
   API --> Data[(./data)]
-  Worker --> Data
 ```
 
 ## Docker step executor and socket proxy
@@ -80,7 +77,7 @@ Moving a deployment to another server: [operations/migration.md](operations/migr
 
 ## Pipeline runs (opt-in `pipelines` profile)
 
-Pipeline runs are executed by the orchestrator (`run_pipeline`, `recover_pipeline_runs`). They are deployed behind the Compose profile `pipelines`. Without it, `docker compose config`, `make up` and every running service are the default stack: `api`, `worker` (default queue), `postgres`, `redis`, `mailpit`, `frontend`, `reverse-proxy`. Without the profile no pipeline run can execute.
+Pipeline runs are executed by the orchestrator (`run_pipeline`, `recover_pipeline_runs`). They are deployed behind the Compose profile `pipelines`. Without it, `docker compose config`, `make up` and every running service are the default stack: `api`, `postgres`, `redis`, `mailpit`, `frontend`, `reverse-proxy`. Without the profile no pipeline run can execute, and there is no Celery worker at all; the API (including `/api/health`) does not need one and starts normally.
 
 Enable it by either of:
 
@@ -98,11 +95,10 @@ The profile adds three services:
 | `beat` | `worker/Dockerfile` | Celery beat; every 5 minutes it enqueues `recover_pipeline_runs`. **Run exactly one instance**; do not scale it. |
 | `docker-proxy` | pinned socket proxy | See above. Also part of the `docker-executor` profile. |
 
-Queue separation: `worker.celery_app` routes `run_pipeline` and `recover_pipeline_runs` to the queue `pipelines`; every other task stays on the default queue. The `worker` service (built from `worker/Dockerfile`, like the pipeline services) is started without `-Q` and consumes only the default queue, so long pipeline runs never block it. Since LEGACY-01 no task is routed there, so the service is idle; it is kept for now and is a candidate for removal. Messages for `pipelines` enqueued while no `pipeline-worker` runs wait in Redis until one starts.
+Queue separation: `worker.celery_app` routes `run_pipeline` and `recover_pipeline_runs` to the queue `pipelines`. No task uses the default queue, so there is no default-queue worker (the former `worker` service was removed in OPS-02). Messages for `pipelines` enqueued while no `pipeline-worker` runs wait in Redis until one starts.
 
 ```mermaid
 flowchart LR
-  API[api] -. "default queue" .-> Worker[worker]
   API -- "run_pipeline (pipelines queue)" --> PW[pipeline-worker]
   Beat[beat] -- "recover_pipeline_runs" --> PW
   PW -- "executor-net" --> Proxy[docker-proxy]
@@ -225,7 +221,7 @@ CI runs `docker compose config` with and without the profile, and `tests/test_de
 
 ## Removing the legacy test data (LEGACY-01)
 
-The release that ships migration `0014_drop_legacy` removes the legacy studies flow: the `/api/studies` and `/api/share` endpoints, the Studies page, the legacy worker task and the legacy processor (the development dummy and `compneuro-anatproc`, which were only used for tests) with its worker image `worker/Dockerfile.compneuro`. The `worker` service always builds `worker/Dockerfile`. What the migration drops is listed in [data-model.md section 10](data-model.md#10-the-legacy-studies-model-historical); it deletes no case and no file.
+The release that ships migration `0014_drop_legacy` removes the legacy studies flow: the `/api/studies` and `/api/share` endpoints, the Studies page, the legacy worker task and the legacy processor (the development dummy and `compneuro-anatproc`, which were only used for tests) with its worker image `worker/Dockerfile.compneuro`. The Compose services that use a worker image always build `worker/Dockerfile`. What the migration drops is listed in [data-model.md section 10](data-model.md#10-the-legacy-studies-model-historical); it deletes no case and no file.
 
 The cases that came from legacy studies (all test data) stay, invisible to `/api/v1`, until an administrator deletes them with `python -m app.cli.purge_legacy_cases`. The command never runs inside a migration or at start-up. Operator sequence:
 
@@ -236,7 +232,7 @@ The cases that came from legacy studies (all test data) stay, invisible to `/api
 
 A legacy case is a case with `deployment_profile = 'legacy'` or with a run whose `pipeline_id = 'legacy'`. Both markers survive migration 0014 and cannot be created through `/api/v1`, so the command works the same before and after the migration.
 
-**Variables operators can delete from `.env`.** The settings ignore unknown keys, so leaving them does no harm, but they no longer have any effect: `PROCESSOR_BACKEND`, `PROCESSOR_NAME`, `PROCESSOR_VERSION`, `PROCESSOR_COMMAND`, `PROCESSOR_ENV_PASSTHROUGH`, `COMPNEURO_CONTAINER_IMAGE`, `COMPNEURO_PROJECT_MOUNT`, `COMPNEURO_COMMAND`, `COMPNEURO_ANATPROC_REF`, `WORKER_DOCKERFILE`, `PROCESSING_TIMEOUT_SECONDS`, `ALLOWED_EXTENSIONS`, `GENERATE_OUTPUT_ZIP`, `GENERATE_TECHNICAL_PDF`, `GENERATE_RENDERED_PNG`, `NIFTI_RENDERER`, `NIFTI_RENDER_MAX_FILES`, `NIFTI_RENDER_TIMEOUT_SECONDS`, `TECHNICAL_REPORT_FILENAME`, `BIDS_VALIDATE`, `SHARE_LINK_EXPIRE_HOURS`, `LEGACY_RECOVERY_QUEUED_MINUTES` and `LEGACY_RECOVERY_RUNNING_HOURS`. A `.env` copied from the removed `.env.compneuro.example` keeps working after deleting them. `MAX_CONCURRENT_PROCESSING_JOBS` stays: it is the worker concurrency the admin dashboard shows when no worker answers.
+**Variables operators can delete from `.env`.** The settings ignore unknown keys, so leaving them does no harm, but they no longer have any effect: `PROCESSOR_BACKEND`, `PROCESSOR_NAME`, `PROCESSOR_VERSION`, `PROCESSOR_COMMAND`, `PROCESSOR_ENV_PASSTHROUGH`, `COMPNEURO_CONTAINER_IMAGE`, `COMPNEURO_PROJECT_MOUNT`, `COMPNEURO_COMMAND`, `COMPNEURO_ANATPROC_REF`, `WORKER_DOCKERFILE`, `PROCESSING_TIMEOUT_SECONDS`, `ALLOWED_EXTENSIONS`, `GENERATE_OUTPUT_ZIP`, `GENERATE_TECHNICAL_PDF`, `GENERATE_RENDERED_PNG`, `NIFTI_RENDERER`, `NIFTI_RENDER_MAX_FILES`, `NIFTI_RENDER_TIMEOUT_SECONDS`, `TECHNICAL_REPORT_FILENAME`, `BIDS_VALIDATE`, `SHARE_LINK_EXPIRE_HOURS`, `LEGACY_RECOVERY_QUEUED_MINUTES` and `LEGACY_RECOVERY_RUNNING_HOURS`. A `.env` copied from the removed `.env.compneuro.example` keeps working after deleting them. `WORKER_REPLICAS` and `MAX_CONCURRENT_PROCESSING_JOBS` (removed with the default-queue `worker` service in OPS-02) can be deleted too; see `docs/configuration.md`, "Removed settings".
 
 `make backup` and `make restore` now run `make ops-backup` and `make ops-restore`; the old `scripts/backup.sh` and `scripts/restore.sh` are removed.
 
