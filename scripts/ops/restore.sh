@@ -9,7 +9,7 @@
 #   2. compares the alembic revision of the backup with the migrations of this checkout: the same
 #      revision is fine, an older one is restored and you are told to run the migrations, an
 #      unknown (newer) one is refused: check out the commit recorded in the manifest first;
-#   3. refuses while api, worker, pipeline-worker or beat are running;
+#   3. refuses while api, pipeline-worker or beat are running;
 #   4. starts postgres if needed and refuses when its database already holds data (any non-empty
 #      table besides alembic_version) unless --force; an empty, migrated schema is replaced;
 #   5. pg_restore of db.dump in a single transaction;
@@ -37,7 +37,7 @@ DATA_DIR=""
 FORCE=0
 ALLOW_UNKNOWN=0
 BACKUP=""
-APP_SERVICES="api worker pipeline-worker beat"
+APP_SERVICES="api pipeline-worker beat"
 
 usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; }
 die() { printf 'restore: %s\n' "$*" >&2; exit 1; }

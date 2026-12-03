@@ -12,8 +12,8 @@
 - `make ops-restore BACKUP=<dir>` (alias `make restore`): restore a backup into a stopped, empty deployment.
 - `make purge-legacy-cases`: list the cases back-filled from the removed legacy studies flow; `ARGS=--yes` deletes them.
 - `make frontend-rebuild`: rebuild and recreate only the Docker frontend.
-- `make up WORKER_REPLICAS=2`: start services with two default-queue `worker` containers.
-- `make rebuild`: rebuild and recreate all Docker services; accepts `WORKER_REPLICAS=N`.
+- `make up`: start the default stack (add `COMPOSE_PROFILES=pipelines` to `.env` for the pipeline worker).
+- `make rebuild`: rebuild and recreate all Docker services.
 - `make clean`: delete local volumes and the contents of `data/studies` (all cases and runs).
 
 ## Users

@@ -59,11 +59,13 @@ def test_pipeline_services_are_behind_the_pipelines_profile(compose):
             assert "profiles" not in svc, f"{name} must stay in the default stack"
 
 
-def test_default_worker_builds_the_slim_image_and_is_not_on_executor_net(compose):
-    worker = compose["worker"]
-    assert worker["build"] == {"context": ".", "dockerfile": "worker/Dockerfile"}
-    assert "-Q" not in worker["command"]
-    assert "executor-net" not in worker.get("networks", [])
+def test_default_stack_has_no_celery_worker(compose):
+    """Nothing is sent to the default queue: the only worker is pipeline-worker (profile)."""
+    assert "worker" not in compose
+    for name, svc in compose.items():
+        if "profiles" not in svc:
+            assert "celery" not in str(svc.get("command", "")), name
+    assert "worker" not in compose["api"].get("depends_on", {})
 
 
 def test_no_legacy_processor_settings_in_compose_or_env_example(compose):

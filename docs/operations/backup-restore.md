@@ -49,7 +49,7 @@ Behaviour:
 
 - `set -euo pipefail`. The backup is written to `<dest>/.tmp-*` and only renamed to its final name when complete, so an interrupted run leaves no partial backup. A lock (`flock`, when available) prevents two backups writing to the same destination at once.
 - The script refuses a destination inside the data directory, because a backup must not be archived by the next backup.
-- The application keeps running. `pg_dump` is a consistent snapshot. The data tree is archived after the dump, so every file the dump refers to already exists when it is read. Files written after the dump are included as orphans, which is harmless. Work directories of runs still in progress may be partial. After a restore, such runs are in an active state, and recovery resumes or fails them like after a crash. Files that change while they are read produce a warning, not a failure. For a fully quiescent backup, schedule it when no run is active or stop `pipeline-worker` and `worker` around it.
+- The application keeps running. `pg_dump` is a consistent snapshot. The data tree is archived after the dump, so every file the dump refers to already exists when it is read. Files written after the dump are included as orphans, which is harmless. Work directories of runs still in progress may be partial. After a restore, such runs are in an active state, and recovery resumes or fails them like after a crash. Files that change while they are read produce a warning, not a failure. For a fully quiescent backup, schedule it when no run is active or stop `pipeline-worker` around it.
 - Files written by the containers usually belong to other users. When the script does not run as root, it archives and extracts the data inside a throwaway container of the `api` image, with the data directory mounted read-only. As root it uses the host's `tar`. Retention only removes directories named `stroke-server-backup-*` that contain a `manifest.json`.
 
 ## Scheduling
@@ -101,7 +101,7 @@ Enable the timer with `systemctl enable --now stroke-backup.timer`, and read the
 
 ```sh
 git checkout <git_commit from manifest.json>      # or any later commit; see below
-docker compose stop api worker pipeline-worker beat  # if the stack exists
+docker compose stop api pipeline-worker beat  # if the stack exists
 make ops-restore BACKUP=/backup/stroke/stroke-server-backup-20260101T021500Z
 # bundles not in the backup: put them back at data/bundles/<id>/<version>/ (list: bundles.tsv)
 docker compose up -d                                  # api runs the migrations on start
@@ -116,7 +116,7 @@ What it checks and does, in order:
    - **Same revision:** the restore goes ahead.
    - **Older, known revision:** the restore goes ahead and the script tells you that the migrations run on start (or with `make migrate`).
    - **Unknown revision:** the backup comes from newer code, so the restore is refused. Check out the commit in the manifest. `--allow-unknown-revision` overrides this.
-3. The script refuses while `api`, `worker`, `pipeline-worker` or `beat` run. It reads Compose container labels, so this also covers services of profiles that are not enabled in the shell.
+3. The script refuses while `api`, `pipeline-worker` or `beat` run. It reads Compose container labels, so this also covers services of profiles that are not enabled in the shell.
 4. It starts `postgres` and refuses if any table other than `alembic_version` holds rows. `--force` replaces such a database. An empty, migrated schema (from starting the stack before the restore) is replaced without `--force`.
 5. `pg_restore --single-transaction --exit-on-error`.
 6. It refuses if the data directory holds files outside the bundle root, other than the repository's `README.md` and `studies/.gitkeep`. With `--force`, that data is moved to `data/pre-restore/<timestamp>/` and never deleted. Remove it yourself once the restore is verified.
