@@ -50,6 +50,8 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       STORAGE_ROOT: ${STORAGE_ROOT:-/app/data/studies}
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-1024}
+      # Most files of one batch upload in the web UI (GET /api/v1/config); empty = 20.
+      BATCH_UPLOAD_MAX_FILES: ${BATCH_UPLOAD_MAX_FILES:-}
       MAX_CONCURRENT_PROCESSING_JOBS: ${MAX_CONCURRENT_PROCESSING_JOBS:-1}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:5173}
       AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-change-me-in-production}

@@ -22,6 +22,7 @@ The `.env` file must not be committed. It may contain passwords, local paths or 
 | `REDIS_PASSWORD` | Optional Redis password. When set, Compose starts Redis with `requirepass` and the API and workers add it to the two Redis URLs above (unless a URL already has credentials). Empty = Redis without a password. | empty |
 | `STORAGE_ROOT` | Internal path where case inputs, run outputs and logs are stored. The directory name is kept for compatibility with existing deployments. | `/app/data/studies` |
 | `MAX_UPLOAD_SIZE_MB` | Maximum allowed file size, in MB. | `1024` |
+| `BATCH_UPLOAD_MAX_FILES` | Most lesion files the web UI accepts in one batch upload (1 to 200; empty = default). Each file is still uploaded and checked as a single case, so `MAX_UPLOAD_SIZE_MB` and the storage quota apply per file. Published to the UI by `GET /api/v1/config`. | `20` |
 | `WORKER_REPLICAS` | Replicas of the default-queue `worker` service used by `make up`/`make rebuild`. Can be set in `.env` or passed to the command. Pipeline runs are driven by `pipeline-worker` (see below). | `1` |
 | `MAX_CONCURRENT_PROCESSING_JOBS` | Celery concurrency of the default-queue `worker` service; also the fallback worker capacity shown by the admin dashboard when no worker answers. | `1` |
 | `CORS_ORIGINS` | Origins allowed for browser calls. | `http://localhost,http://localhost:5173` |

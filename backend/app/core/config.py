@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     redis_password: str = ""
     storage_root: Path = Path("/app/data/studies")
     max_upload_size_mb: int = 1024
+    # Most lesion files the web UI accepts in one batch upload (card UPLOAD-01). Each file
+    # still goes through the single-case calls (create, upload, run), so every per-file
+    # check, the quota and the audit trail are unchanged; this only bounds one batch.
+    batch_upload_max_files: int = Field(default=20, ge=1, le=200)
     # Fallback worker concurrency shown by the admin dashboard when no worker answers.
     max_concurrent_processing_jobs: int = 1
     cors_origins: str = "http://localhost,http://localhost:5173"
@@ -128,6 +132,7 @@ class Settings(BaseSettings):
         "login_max_failed_attempts",
         "login_max_failed_attempts_per_account",
         "login_failure_window_minutes",
+        "batch_upload_max_files",
         mode="before",
     )
     @classmethod

@@ -65,10 +65,12 @@ def nifti_gz(extra: bytes = b"") -> bytes:
 class FakeQueue:
     def __init__(self) -> None:
         self.enqueued: list[uuid.UUID] = []
+        self.priorities: list[int] = []
         self.revoked: list[str] = []
 
-    def enqueue(self, run_id):
+    def enqueue(self, run_id, priority=0):
         self.enqueued.append(run_id)
+        self.priorities.append(priority)
         return f"task-{len(self.enqueued)}"
 
     def revoke(self, task_id):
@@ -681,7 +683,7 @@ def test_only_one_active_run_per_case(v1):
 def test_enqueue_failure_leaves_the_run_queued(v1):
     v1.enable_all()
 
-    def boom(run_id):
+    def boom(run_id, priority=0):
         raise RuntimeError("broker down")
 
     v1.queue.enqueue = boom

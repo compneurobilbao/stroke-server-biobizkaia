@@ -45,9 +45,14 @@ export function CasesPage() {
     <section className="card">
       <div className="section-title">
         <h2>{t('cases.list.title')}</h2>
-        <Link className="download" to="/cases/new">
-          {t('cases.list.new')}
-        </Link>
+        <div className="section-actions">
+          <Link className="download" to="/cases/new">
+            {t('cases.list.new')}
+          </Link>
+          <Link className="download" to="/cases/batch">
+            {t('cases.batch.open')}
+          </Link>
+        </div>
       </div>
       <p className="hint">{t('cases.list.hint')}</p>
       {error && <p className="message" role="alert">{error}</p>}

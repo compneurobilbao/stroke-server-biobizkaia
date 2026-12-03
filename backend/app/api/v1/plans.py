@@ -28,7 +28,7 @@ from app.api.v1.deps import (
 )
 from app.api.v1.errors import v1_error
 from app.api.v1.pipelines import find_pipeline
-from app.core.config import free_mode_allowed
+from app.core.config import Settings, free_mode_allowed, get_settings
 from app.db.session import get_db
 from app.models.preset_setting import PresetSetting
 from app.models.user import User
@@ -341,12 +341,17 @@ def preview_plan(
 
 
 @router.get("/config", response_model=ConfigRead)
-def get_config(current_user: User = Depends(get_current_user)) -> ConfigRead:
+def get_config(
+    current_user: User = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
+) -> ConfigRead:
     """The deployment profile, its run-plan policy and whether the caller may use free
-    mode, so that the UI does not offer it in vain."""
+    mode, so that the UI does not offer it in vain, and the most files the UI accepts in
+    one batch upload."""
     policy = effective_run_plan_policy()
     return ConfigRead(
         deployment_profile=deployment_profile(),
         run_plan_policy=policy,
         free_mode_allowed=free_mode_allowed(policy, current_user.role),
+        batch_upload_max_files=settings.batch_upload_max_files,
     )

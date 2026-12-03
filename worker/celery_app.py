@@ -27,6 +27,13 @@ celery_app = Celery(
 # task_queues): a worker started without ``-Q`` consumes just the default queue, and
 # only the pipeline-worker service (``-Q pipelines``) consumes this one.
 PIPELINE_QUEUE = "pipelines"
+# Fair order of pipeline runs (card UPLOAD-01): the API sends each run with priority =
+# the number of other active runs of its creator (0..9, ``app.api.v1.runs.fair_priority``).
+# With the Redis transport a message goes to one list per priority level and workers pop
+# the lists in this order, so 0 is served first; within a level the order stays first in,
+# first out. One step per level, so that every level is distinct (the default groups them
+# in fours). Messages without a priority (crash recovery) go to level 0.
+PIPELINE_PRIORITY_LEVELS = 10
 
 celery_app.conf.update(
     # Set explicitly as well (see the environment note above).
@@ -43,6 +50,7 @@ celery_app.conf.update(
     timezone="UTC",
     enable_utc=True,
     worker_prefetch_multiplier=1,
+    broker_transport_options={"priority_steps": list(range(PIPELINE_PRIORITY_LEVELS))},
     # Crash recovery of pipeline runs (docs/data-model.md 7.1). Only effective
     # when a beat process runs (celery -A worker.celery_app.celery_app beat).
     beat_schedule={

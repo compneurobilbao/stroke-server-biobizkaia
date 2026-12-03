@@ -16,7 +16,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -154,11 +154,34 @@ def _slot(s: RunSlot, level: str | None = None):
     return read
 
 
+# Priority levels of the ``pipelines`` queue (0 is served first); must match
+# ``worker.celery_app.PIPELINE_PRIORITY_LEVELS``.
+QUEUE_PRIORITY_LEVELS = 10
+
+
+def fair_priority(db: Session, run: PipelineRun) -> int:
+    """Queue priority of ``run``: how many other active runs its creator already has,
+    capped at the lowest level. A user's first waiting run is served before the second
+    run of anybody else, so a batch of runs from one user does not hold back the others
+    (card UPLOAD-01). Within one level the queue stays first in, first out."""
+    others = db.scalar(
+        select(func.count())
+        .select_from(PipelineRun)
+        .where(
+            PipelineRun.created_by_user_id == run.created_by_user_id,
+            PipelineRun.status.in_(ACTIVE_STATUSES),
+            PipelineRun.id != run.id,
+        )
+    )
+    return min(int(others or 0), QUEUE_PRIORITY_LEVELS - 1)
+
+
 def _enqueue(db: Session, run: PipelineRun, queue: RunQueue) -> None:
-    """Enqueue the orchestrator task after commit. A broker failure leaves the run queued;
-    ``recover_pipeline_runs`` re-enqueues it once its heartbeat is stale."""
+    """Enqueue the orchestrator task after commit, with the fair priority of the run. A
+    broker failure leaves the run queued; ``recover_pipeline_runs`` re-enqueues it once
+    its heartbeat is stale."""
     try:
-        task_id = queue.enqueue(run.id)
+        task_id = queue.enqueue(run.id, priority=fair_priority(db, run))
     except Exception:
         log.exception("Could not enqueue run %s", run.id)
         return

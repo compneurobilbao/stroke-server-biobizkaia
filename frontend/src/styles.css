@@ -770,3 +770,12 @@ button.small { padding: 4px 10px; font-size: .85rem; margin-top: 4px; }
 .development-item strong { color: #4a4f63; }
 .radio-row[data-development], .slot-row[data-state="development"] { opacity: .65; cursor: not-allowed; }
 .slot-row[data-state="development"] { border-left-color: #cbd5e1; background: #f1f2f6; }
+
+/* Batch upload (card UPLOAD-01) */
+.drop-zone { border: 2px dashed var(--bb-indigo-soft); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.drop-zone.dragging { border-color: var(--bb-indigo); background: #f3f5ff; }
+.batch-table input[type="text"] { width: 100%; min-width: 10rem; }
+.batch-table .tag { margin-left: 0; }
+.batch-file { word-break: break-all; }
+.batch-progress progress { width: 100%; max-width: 560px; }
+.section-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
