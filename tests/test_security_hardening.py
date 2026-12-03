@@ -275,7 +275,7 @@ def test_api_trusts_proxy_headers_only_from_its_network():
 def test_redis_password_reaches_redis_and_every_redis_client():
     services = _compose("docker-compose.yml")
     assert "--requirepass" in " ".join(services["redis"]["command"])
-    for name in ("redis", "api", "worker", "pipeline-worker"):
+    for name in ("redis", "api", "pipeline-worker"):
         assert services[name]["environment"]["REDIS_PASSWORD"] == "${REDIS_PASSWORD:-}"
 
 

@@ -1,0 +1,30 @@
+{
+  "title": "stroke-server: a research platform for stroke neuroimaging pipelines with full provenance",
+  "upload_type": "software",
+  "description": "stroke-server is a research platform that runs stroke neuroimaging pipelines (lesion quality control, normalisation to MNI152, functional and structural disconnection, cognitive profiles and research reports) on a web server and on an HPC cluster. Every processing tool is a versioned container step behind a JSON Schema contract, reference data are versioned bundles identified by content digests, and every run records its provenance (step versions, image digests, parameters, inputs, outputs and bundles), exportable as W3C PROV. Research use only, not for clinical decisions.",
+  "license": "MIT",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Computational Neuroimaging Lab"
+    }
+  ],
+  "keywords": [
+    "stroke",
+    "neuroimaging",
+    "lesion network mapping",
+    "disconnection",
+    "provenance",
+    "W3C PROV",
+    "BIDS",
+    "reproducibility",
+    "research software"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/compneurobilbao/stroke-server-biobizkaia",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

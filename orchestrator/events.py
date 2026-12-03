@@ -6,7 +6,7 @@ the existing notification service (``create_notification``: internal notice
 plus e-mail when SMTP is configured and the user's preference allows it).
 Recipients: the case owner on success; the owner and
 active admins on failure. Messages carry no file names or identifiers other than
-the opaque run id.
+the opaque run id, and end with a link to the run page (``APP_PUBLIC_BASE_URL``).
 """
 
 from __future__ import annotations
@@ -50,6 +50,12 @@ def audit(
     )
 
 
+def run_page_url(settings, run_id: uuid.UUID) -> str | None:
+    """Link to the run page of the web app, or ``None`` when no base URL is configured."""
+    base = (getattr(settings, "app_public_base_url", None) or "").strip().rstrip("/")
+    return f"{base}/runs/{run_id}" if base else None
+
+
 def notify_run_finished(db: Session, run: PipelineRun, settings) -> None:
     """Create notifications for a run that just became ``succeeded`` or ``failed``.
 
@@ -69,6 +75,8 @@ def notify_run_finished(db: Session, run: PipelineRun, settings) -> None:
                 User.role == UserRole.admin.value, User.is_active.is_(True)
             )
         ).all()
+    link = run_page_url(settings, run.id)
+    link_line = f"\n\nOpen it on the platform: {link}" if link else ""
     seen: set[uuid.UUID] = set()
     for user in recipients:
         if user.id in seen:
@@ -79,6 +87,7 @@ def notify_run_finished(db: Session, run: PipelineRun, settings) -> None:
             message = (
                 f"Run {run.id} of pipeline {run.pipeline_id} {run.pipeline_version} "
                 "finished successfully. Results are available on the platform."
+                f"{link_line}"
             )
             allowed = user.notify_on_processing_completed
         else:
@@ -90,6 +99,7 @@ def notify_run_finished(db: Session, run: PipelineRun, settings) -> None:
             message = (
                 f"Run {run.id} of pipeline {run.pipeline_id} {run.pipeline_version} "
                 f"failed: {run.failure_message or 'no detail recorded'}"
+                f"{link_line}"
             )
             allowed = user.notify_on_processing_failed
         create_notification(

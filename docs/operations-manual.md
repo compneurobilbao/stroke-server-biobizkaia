@@ -12,8 +12,8 @@
 - `make ops-restore BACKUP=<dir>` (alias `make restore`): restore a backup into a stopped, empty deployment.
 - `make purge-legacy-cases`: list the cases back-filled from the removed legacy studies flow; `ARGS=--yes` deletes them.
 - `make frontend-rebuild`: rebuild and recreate only the Docker frontend.
-- `make up WORKER_REPLICAS=2`: start services with two default-queue `worker` containers.
-- `make rebuild`: rebuild and recreate all Docker services; accepts `WORKER_REPLICAS=N`.
+- `make up`: start the default stack (add `COMPOSE_PROFILES=pipelines` to `.env` for the pipeline worker).
+- `make rebuild`: rebuild and recreate all Docker services.
 - `make clean`: delete local volumes and the contents of `data/studies` (all cases and runs).
 
 ## Users
@@ -35,7 +35,7 @@ The command asks for the password on the console. There is no open public regist
 
 ## Data And Backups
 
-Use `make ops-backup` / `make ops-restore` (`make backup` / `make restore` are aliases), described in [operations/backup-restore.md](operations/backup-restore.md): they cover the database, cases, runs, outputs and the bundle registry, run while the application runs and are tested in CI. The older studies-only `scripts/backup.sh` / `scripts/restore.sh` were removed in LEGACY-01.
+Use `make ops-backup` / `make ops-restore` (`make backup` / `make restore` are aliases), described in [operations/backup-restore.md](operations/backup-restore.md): they cover the database, cases, runs, outputs and the bundle registry, run while the application runs and are tested in CI. To move the whole platform to another server, follow [operations/migration.md](operations/migration.md). The older studies-only `scripts/backup.sh` / `scripts/restore.sh` were removed in LEGACY-01.
 
 - PostgreSQL stores metadata, states and audit records.
 - `data/studies/<case id>/` stores the case inputs (`rawdata/`) and its runs (`runs/<run id>/`: step derivatives, provenance and checksums). The directory name `studies` is kept for compatibility.

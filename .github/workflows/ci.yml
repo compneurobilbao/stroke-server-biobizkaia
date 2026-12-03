@@ -281,7 +281,7 @@ jobs:
           docker compose config -q
           docker compose --profile pipelines config -q
           # The default stack must not contain any pipeline service.
-          ! docker compose config --services | grep -E '^(pipeline-worker|beat|docker-proxy)$'
+          ! docker compose config --services | grep -E '^(worker|pipeline-worker|beat|docker-proxy)$'
 
   gitleaks:
     name: Gitleaks scan

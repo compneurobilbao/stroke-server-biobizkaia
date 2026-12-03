@@ -23,8 +23,6 @@ The `.env` file must not be committed. It may contain passwords, local paths or 
 | `STORAGE_ROOT` | Internal path where case inputs, run outputs and logs are stored. The directory name is kept for compatibility with existing deployments. | `/app/data/studies` |
 | `MAX_UPLOAD_SIZE_MB` | Maximum allowed file size, in MB. | `1024` |
 | `BATCH_UPLOAD_MAX_FILES` | Most lesion files the web UI accepts in one batch upload (1 to 200; empty = default). Each file is still uploaded and checked as a single case, so `MAX_UPLOAD_SIZE_MB` and the storage quota apply per file. Published to the UI by `GET /api/v1/config`. | `20` |
-| `WORKER_REPLICAS` | Replicas of the default-queue `worker` service used by `make up`/`make rebuild`. Can be set in `.env` or passed to the command. Pipeline runs are driven by `pipeline-worker` (see below). | `1` |
-| `MAX_CONCURRENT_PROCESSING_JOBS` | Celery concurrency of the default-queue `worker` service; also the fallback worker capacity shown by the admin dashboard when no worker answers. | `1` |
 | `CORS_ORIGINS` | Origins allowed for browser calls. | `http://localhost,http://localhost:5173` |
 | `AUTH_SECRET_KEY` | HMAC key used to sign JWT tokens. At least 32 characters; the API refuses the placeholder and shorter keys in every environment. Generate one with `openssl rand -hex 32`. | `change-me-in-production` (refused) |
 | `ALLOW_INSECURE_DEV_KEY` | `1` lets the API start with the placeholder or a short `AUTH_SECRET_KEY`. Local development and tests only. | empty |
@@ -60,7 +58,7 @@ Only used when the Compose profile `pipelines` is enabled (see `docs/deployment.
 | `ORCHESTRATOR_MAX_ATTEMPTS` | Attempts per slot per start or resume. | `2` |
 | `ORCHESTRATOR_LEASE_SECONDS` | Heartbeat age after which another task may take a run over. | `600` |
 | `ORCHESTRATOR_QUEUED_RECOVERY_SECONDS` | How long a run may stay `queued` (never claimed by a worker) before the recovery task assumes its queue message was lost and re-enqueues it, at its fair priority. Runs that simply wait behind others are left alone until then. | `3600` |
-| `ORCHESTRATOR_WORKER_CONCURRENCY` | Pipeline runs one `pipeline-worker` drives at once. | `2` |
+| `ORCHESTRATOR_WORKER_CONCURRENCY` | Pipeline runs one `pipeline-worker` drives at once; also the worker concurrency the admin dashboard shows when no worker answers. | `2` |
 | `PLATFORM_VERSION` | Platform version recorded on new runs. | `0.0.0-dev` |
 | `DOCKER_PROXY_URL` | Base URL of the socket proxy. | `http://docker-proxy:2375` |
 | `DOCKER_EXECUTOR_HOST_PATH_MAP` | `worker_path=host_path[,...]`; required, see "Host path mapping" in `docs/deployment.md`. | empty |
@@ -156,4 +154,11 @@ The legacy processor configuration (`PROCESSOR_*`, `COMPNEURO_*`, `WORKER_DOCKER
 
 `docker-compose.yml` reads these variables and applies default values if they are not defined. In local development, creating `.env` from `.env.example` is usually enough; in real deployments, passwords, paths, CORS and the pipeline settings must be reviewed before starting services.
 
-`WORKER_REPLICAS` is not injected into the containers. `make up` and `make rebuild` read that key from `.env` if it exists, or from the command-line parameter if passed explicitly. Example: `make up WORKER_REPLICAS=2` runs `docker compose up -d --scale worker=2`.
+There is no Celery worker in the default stack: the only worker is `pipeline-worker`, in the `pipelines` profile (`docs/deployment.md`). Without the profile the API, `/api/health` and the rest of the application work, but no pipeline run executes.
+
+## Removed settings
+
+Existing installations may still have these keys in `.env`. They are ignored (unknown keys are not an error), have no effect and can be deleted:
+
+- Legacy processor and studies flow (removed in LEGACY-01): `PROCESSOR_BACKEND`, `PROCESSOR_NAME`, `PROCESSOR_VERSION`, `PROCESSOR_COMMAND`, `PROCESSOR_ENV_PASSTHROUGH`, `COMPNEURO_CONTAINER_IMAGE`, `COMPNEURO_PROJECT_MOUNT`, `COMPNEURO_COMMAND`, `COMPNEURO_ANATPROC_REF`, `WORKER_DOCKERFILE`, `PROCESSING_TIMEOUT_SECONDS`, `ALLOWED_EXTENSIONS`, `GENERATE_OUTPUT_ZIP`, `GENERATE_TECHNICAL_PDF`, `GENERATE_RENDERED_PNG`, `NIFTI_RENDERER`, `NIFTI_RENDER_MAX_FILES`, `NIFTI_RENDER_TIMEOUT_SECONDS`, `TECHNICAL_REPORT_FILENAME`, `BIDS_VALIDATE`.
+- Default-queue `worker` service (removed in OPS-02): `WORKER_REPLICAS` and `MAX_CONCURRENT_PROCESSING_JOBS`. `make up` and `make rebuild` no longer scale a `worker`. The admin dashboard now uses `ORCHESTRATOR_WORKER_CONCURRENCY` as its fallback concurrency.
