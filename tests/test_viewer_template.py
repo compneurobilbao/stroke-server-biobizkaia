@@ -245,5 +245,61 @@ def test_builder_refuses_a_wrong_checksum_or_grid(tmp_path, monkeypatch):
     monkeypatch.setattr(mk, "SOURCE_SIZE", wrong.stat().st_size)
     monkeypatch.setattr(mk, "SOURCE_MD5", mk.digest(wrong, "md5"))
     with pytest.raises(SystemExit, match="working grid"):
-        mk.main(["--source", str(wrong), "--out", str(tmp_path / "c")])
+        mk.main(
+            [
+                "--source",
+                str(wrong),
+                "--out",
+                str(tmp_path / "c"),
+                "--sha256",
+                mk.digest(wrong, "sha256"),
+            ]
+        )
     assert not (tmp_path / "c").exists()
+
+
+def test_builder_flips_a_ras_source_onto_the_working_grid_exactly(tmp_path, monkeypatch):
+    # TemplateFlow stores the template with x increasing (RAS, origin x = -90 mm); the working
+    # grid has x decreasing (origin x = 90 mm). The builder must flip the array, not resample.
+    import nibabel as nib
+    import numpy as np
+
+    mk = _builder()
+    rng = np.random.default_rng(0)
+    grid_data = rng.random((91, 109, 91)).astype(np.float32)
+    ras_affine = mk.GRID_AFFINE.copy()
+    ras_affine[0, 0], ras_affine[0, 3] = 2.0, -90.0
+    source = tmp_path / "ras.nii.gz"
+    nib.save(nib.Nifti1Image(grid_data[::-1].copy(), ras_affine), str(source))
+    monkeypatch.setattr(mk, "SOURCE_SIZE", source.stat().st_size)
+    monkeypatch.setattr(mk, "SOURCE_MD5", mk.digest(source, "md5"))
+    sha = mk.digest(source, "sha256")
+    assert mk.main(["--source", str(source), "--out", str(tmp_path / "out"), "--sha256", sha]) == 0
+
+    out = tmp_path / "out" / mk.BUNDLE_ID / mk.BUNDLE_VERSION
+    written = nib.load(str(out / "template.nii.gz"))
+    assert written.shape == mk.GRID_SHAPE
+    assert np.allclose(written.affine, mk.GRID_AFFINE)
+    # same value at the same world coordinate: exact reordering, no interpolation
+    assert np.array_equal(np.asarray(written.dataobj, dtype=np.float32), grid_data)
+    manifest = yaml.safe_load((out / "bundle.yaml").read_text(encoding="utf-8"))
+    assert manifest["metadata"]["reoriented"] is True
+    assert manifest["metadata"]["source_sha256"] == sha
+    BundleRegistry(tmp_path / "root").register(out)
+
+
+def test_builder_refuses_a_grid_that_needs_resampling(tmp_path, monkeypatch):
+    import nibabel as nib
+    import numpy as np
+
+    mk = _builder()
+    shifted = mk.GRID_AFFINE.copy()
+    shifted[0, 3] += 1.0  # same orientation, voxel centres moved by 1 mm
+    source = tmp_path / "shifted.nii.gz"
+    nib.save(nib.Nifti1Image(np.zeros((91, 109, 91), np.float32), shifted), str(source))
+    monkeypatch.setattr(mk, "SOURCE_SIZE", source.stat().st_size)
+    monkeypatch.setattr(mk, "SOURCE_MD5", mk.digest(source, "md5"))
+    with pytest.raises(SystemExit, match="working grid"):
+        mk.main(
+            ["--source", str(source), "--out", str(tmp_path / "o"), "--sha256", mk.digest(source, "sha256")]
+        )

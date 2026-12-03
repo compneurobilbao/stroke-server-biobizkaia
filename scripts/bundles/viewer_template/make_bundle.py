@@ -49,11 +49,9 @@ SOURCE_URL = f"https://templateflow.s3.amazonaws.com/tpl-MNI152NLin6Asym/{SOURCE
 # size and ETag.
 SOURCE_SIZE = 1412252
 SOURCE_MD5 = "b28139dd120e83da003d717b5ef51f42"
-# PLACEHOLDER: TemplateFlow publishes no SHA-256 of this file. Run this script with
-# --print-checksum once, compare the MD5 it prints with SOURCE_MD5, and paste the SHA-256
-# here (or pass it with --sha256). While it is None the SHA-256 is computed and recorded in
-# the bundle but not checked against a pinned value.
-SOURCE_SHA256: str | None = None
+# TemplateFlow publishes no SHA-256 of this file; this value was computed with
+# --print-checksum on the first build, whose size and MD5 matched the pins above.
+SOURCE_SHA256: str | None = "2a814da50173599a857d96246dc057d548072bd6dffa499f75724dbad20792b1"
 
 # The platform's working grid (fixtures/io.py MNI2_SHAPE and MNI2_AFFINE).
 GRID_SHAPE = (91, 109, 91)
@@ -84,9 +82,12 @@ Background image of the read-only viewer (bundle type `{BUNDLE_TYPE}`), served b
 
 ## Content
 
-- `{TEMPLATE_FILE}`: the TemplateFlow file `{SOURCE_NAME}`, byte for byte: FSL's MNI152
-  non-linear 6th generation T1w average ({SPACE}) at 2 mm, shape 91 x 109 x 91, on the working
-  grid of the platform's lesion masks.
+- `{TEMPLATE_FILE}`: the TemplateFlow file `{SOURCE_NAME}` (FSL's MNI152 non-linear 6th
+  generation T1w average, {SPACE}, 2 mm, 91 x 109 x 91) on the working grid of the platform's
+  lesion masks. TemplateFlow stores it with the x axis increasing (RAS, origin x = -90 mm),
+  the working grid has it decreasing (x = -2 mm, origin x = 90 mm, as FSL): the voxel array is
+  flipped along that axis, which maps every voxel centre to itself (no interpolation, values
+  unchanged); `metadata.reoriented` records it.
 
 ## Source
 
@@ -143,26 +144,51 @@ def check_source(path: Path, sha256_pin: str | None) -> dict:
     return {"size_bytes": size, "md5": md5, "sha256": sha}
 
 
-def check_grid(path: Path) -> dict:
+def load_on_grid(path: Path) -> tuple[nib.Nifti1Image, bool]:
+    """The source on the working grid, and whether its voxel axes had to be flipped.
+
+    Only an exact reordering of the same voxel centres is accepted (axis flips or
+    permutations, found with nibabel's orientation tools); anything that would need
+    resampling is refused.
+    """
     img = nib.load(str(path))
-    if img.shape != GRID_SHAPE:
-        raise SystemExit(
-            f"{path}: shape {img.shape} is not the working grid {GRID_SHAPE}"
-        )
-    if not np.allclose(img.affine, GRID_AFFINE, atol=1e-4):
+    if img.shape[:3] != GRID_SHAPE and sorted(img.shape[:3]) != sorted(GRID_SHAPE):
+        raise SystemExit(f"{path}: shape {img.shape} is not the working grid {GRID_SHAPE}")
+    if np.allclose(img.affine, GRID_AFFINE, atol=1e-4) and img.shape[:3] == GRID_SHAPE:
+        return img, False
+    transform = nib.orientations.ornt_transform(
+        nib.orientations.io_orientation(img.affine),
+        nib.orientations.io_orientation(GRID_AFFINE),
+    )
+    reoriented = img.as_reoriented(transform)
+    if reoriented.shape[:3] != GRID_SHAPE or not np.allclose(
+        reoriented.affine, GRID_AFFINE, atol=1e-4
+    ):
         raise SystemExit(f"{path}: affine differs from the working grid:\n{img.affine}")
+    return reoriented, True
+
+
+def check_grid(img: nib.Nifti1Image) -> dict:
     data = np.asarray(img.dataobj, dtype=np.float32)
     return {"min": float(data.min()), "max": float(data.max())}
 
 
 def write_bundle(
-    source: Path, out_root: Path, checksums: dict, value_range: dict
+    source: Path,
+    out_root: Path,
+    checksums: dict,
+    value_range: dict,
+    image: nib.Nifti1Image | None = None,
 ) -> Path:
     out = out_root / BUNDLE_ID / BUNDLE_VERSION
     if out.exists():
         raise SystemExit(f"{out} exists; bundle versions are immutable")
     out.mkdir(parents=True)
-    shutil.copyfile(source, out / TEMPLATE_FILE)
+    if image is None:
+        shutil.copyfile(source, out / TEMPLATE_FILE)
+    else:
+        # reoriented: write the flipped array with the working-grid affine (exact, no resampling)
+        nib.save(image, str(out / TEMPLATE_FILE))
     (out / "README.md").write_text(README, encoding="utf-8")
     files = []
     for p in sorted(out.iterdir(), key=lambda q: q.name.encode()):
@@ -206,6 +232,7 @@ def write_bundle(
             "source_size_bytes": checksums["size_bytes"],
             "source_md5": checksums["md5"],
             "source_sha256": checksums["sha256"],
+            "reoriented": image is not None,
             "built_with": "scripts/bundles/viewer_template/make_bundle.py",
         },
         "content_digest": "sha256:" + hashlib.sha256(lines.encode("utf-8")).hexdigest(),
@@ -249,8 +276,11 @@ def main(argv: list[str] | None = None) -> int:
                 f"SHA-256 recorded as {checksums['sha256']}",
                 file=sys.stderr,
             )
-        value_range = check_grid(source)
-        out = write_bundle(source, args.out, checksums, value_range)
+        img, flipped = load_on_grid(source)
+        value_range = check_grid(img)
+        out = write_bundle(
+            source, args.out, checksums, value_range, image=img if flipped else None
+        )
     print(json.dumps({"bundle": str(out), **checksums}, indent=1))
     return 0
 
