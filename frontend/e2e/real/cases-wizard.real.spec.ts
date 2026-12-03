@@ -426,12 +426,12 @@ test.describe('case creation wizard (real stack)', () => {
     ]);
     expect(report.notes).toContain('input_origin_declared_by_user');
 
-    // The run provenance (contract 1.2) carries the same declaration.
+    // The run provenance (contract 1.3 since CITE-01: it carries the platform citation) carries the same declaration.
     const provenance = (await (await page.request.get(`/api/v1/runs/${runId}/provenance`, { headers })).json()) as {
       contract_version: string;
       inputs: Array<{ name: string; origin?: unknown }>;
     };
-    expect(provenance.contract_version).toBe('1.2');
+    expect(provenance.contract_version).toBe('1.3');
     expect(provenance.inputs.find((i) => i.name === 'lesion_mni')?.origin).toEqual({
       kind: 'external-tool',
       tool,
