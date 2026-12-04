@@ -43,7 +43,7 @@ from orchestrator.planning import (  # noqa: E402
 
 PRESETS = ["full", "mni-mask-analysis", "ct-normalisation", "lesion-qc-report"]
 CT, MNI = "ct-and-native-mask", "mni-mask"
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 MINIMUM_SLOTS = {
     "lesion-intake",
     "functional-disconnection",
@@ -75,7 +75,15 @@ PUBLISHED = {
 # image stays on Docker Hub.
 # REPORT-03: research-report 0.5.1 (optional fields of the inputs read with their schema
 # defaults); the 0.5.0 image stays on Docker Hub.
-PENDING_RELEASE: set[str] = set()  # all pinned (lnm-tracts 1.1.0, research-report 0.5.0 and 0.5.1)
+# CITE-01: research-report 0.6.0 ("How to cite" section), lnm-tracts 1.1.1, cognet-stroke 1.1.1
+# and ct-lesion-to-mni152 1.0.2 (contract 1.3 citations in the manifest; code and results
+# unchanged). The previous images stay on Docker Hub.
+PENDING_RELEASE = {
+    "research-report@0.6.0",
+    "lnm-tracts@1.1.1",
+    "cognet-stroke@1.1.1",
+    "ct-lesion-to-mni152@1.0.2",
+}
 
 
 @pytest.fixture(scope="module")

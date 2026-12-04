@@ -286,6 +286,41 @@
 {% if "lesion_mask_differs_from_qc" in r.notes %}
 <li>The lesion mask given to this report differs from the volume recorded by the lesion QC; check the pipeline wiring.</li>
 {% endif %}
+{% if "citations_incomplete" in r.notes %}
+<li>The run record does not state a citation for every item of section 7 (for example a run record of an earlier contract, or a step or bundle that declares none); cite those items by name and version.</li>
+{% endif %}
 </ul>
+
+{% set cite = r.citations %}
+<h2>7. How to cite</h2>
+<p>If you use these results, cite the platform, every step listed below with its version and the references it declares, and every reference bundle listed below under the terms of its licence. The versions and image digests are in section 5.</p>
+<h3>7.1 Platform</h3>
+<p>{% if cite.platform.citation %}{{ cite.platform.citation }}{% else %}stroke-server {{ cite.platform.version if cite.platform.version else "" }}: <span class="absent">no citation stated in the run record.</span>{% endif %}</p>
+<h3>7.2 Steps</h3>
+{% if cite.steps %}
+<table>
+<tr><th>Slot</th><th>Step</th><th>References to cite</th></tr>
+{% for s in cite.steps %}
+<tr><td>{{ s.slot }}</td><td>{{ s.step_name }} {{ s.step_version }}{% if s.stub %} (stub){% endif %}</td><td>
+{% for c in s.citations %}<p class="cite">{{ c }}</p>{% endfor %}
+{% if s.get("upstream") %}<p class="cite">External tool {{ s.upstream.name }} {{ s.upstream.version }}: {{ s.upstream.citation if s.upstream.citation else "no citation given" }}</p>{% endif %}
+{% if not s.citations and not s.get("upstream") %}{% if s.stub %}None (stub, synthetic output).{% else %}No reference declared; cite the step by name and version.{% endif %}{% endif %}
+</td></tr>
+{% endfor %}
+</table>
+{% else %}
+<p class="absent">The run record lists no step.</p>
+{% endif %}
+<h3>7.3 Reference bundles</h3>
+{% if cite.bundles %}
+<table>
+<tr><th>Bundle</th><th>Version</th><th>Licence</th><th>Citation</th></tr>
+{% for b in cite.bundles %}
+<tr><td>{{ b.id }}</td><td>{{ b.version }}</td><td>{{ b.licence if b.licence else "not stated" }}</td><td>{{ b.citation if b.citation else "No citation stated in the run record." }}</td></tr>
+{% endfor %}
+</table>
+{% else %}
+<p>No reference bundle was used by the steps of this run.</p>
+{% endif %}
 </body>
 </html>

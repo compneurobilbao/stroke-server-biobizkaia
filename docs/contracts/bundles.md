@@ -1,6 +1,6 @@
 # Reference bundles 1.1 (`bundle.yaml`)
 
-Status: normative. Contract version `1.2` (this document is unchanged since 1.0). Decision record: [ADR-0006](../adr/0006-reference-bundles-are-data.md).
+Status: normative. Contract version `1.3` (the fields are unchanged since 1.0; since 1.3 the run record copies `citation` and `licence.spdx`, [provenance.md §3.1](provenance.md#31-slot-records)). Decision record: [ADR-0006](../adr/0006-reference-bundles-are-data.md).
 Schema: [`contracts/schemas/v1/bundle.schema.json`](../../contracts/schemas/v1/bundle.schema.json). Worked example: [`contracts/examples/bundle-toy-normative-connectome.yaml`](../../contracts/examples/bundle-toy-normative-connectome.yaml).
 
 A reference bundle is an immutable, versioned directory of data that steps read: normative connectomes, tract atlases, templates, concept maps, model weights and calibration tables. Bundles never live in Git. Consumers: bundle registry and verification (card F0-18), executors (mounting), steps (reading `bundle.yaml` for provenance), on-premise installer (redistribution), UI and report (titles, citations, synthetic flag).
@@ -22,7 +22,7 @@ A bundle is a directory whose root contains `bundle.yaml` and the files it lists
 | `licence.spdx` | MUST | SPDX expression, or `LicenseRef-<name>` for data use agreements and other non-SPDX terms. |
 | `licence.redistributable` | MUST | Whether the bundle may be copied to other sites (on-premise installations). `false` for data under a data use agreement. |
 | `licence.terms_url`, `licence.notes` | MAY | Where the terms are and anything an installer must know. |
-| `citation` | MAY | Text to cite when results depend on the bundle; used by the report. |
+| `citation` | MAY | Text to cite when results depend on the bundle; copied into the run record (*1.3*) and listed by the report's "How to cite" section. |
 | `metadata` | MAY | Flat map of scalars (or arrays of scalars) that steps or the UI read, e.g. participant counts by sex. |
 | `content_digest` | MUST | Digest of the bundle content ([3](#3-content-digest)). |
 | `files[]` | MUST | `{path, sha256, size_bytes}` for every file except `bundle.yaml`. Paths are relative, use `/`, and MUST NOT contain `..`. |

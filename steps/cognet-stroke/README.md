@@ -75,6 +75,8 @@ which now means infinite values only), the error code `disconnection_map_undefin
 `parcels_excluded`, and a matplotlib-only figure. Ports, parameters and the bundle layout are
 unchanged; no error code was removed.
 
+**1.1.1 (patch, contract 1.3, card CITE-01).** The manifest declares contract 1.3 and lists `citations`, the references to cite for this step (the COGNET-STROKE preprint, from the Cite section of the COGNET-STROKE repository; the concept maps are cited through their bundle), which the platform copies into the run record and the research report lists in its "How to cite" section. Code and results are those of 1.1.0. The DOI of the COGNET-STROKE preprint is left out until the authors confirm it: the upstream READMEs show one DOI and link to another (TODO in `step.yaml`).
+
 ## Bundle
 
 Type `concept-maps`, mounted at `/ref/concept_maps`; layout and how to build it from the author's

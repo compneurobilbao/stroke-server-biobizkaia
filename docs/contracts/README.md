@@ -1,6 +1,6 @@
 # Step contract specification
 
-Normative specification of contract version **1.2** (history: [versioning.md §2.1](versioning.md#21-history)): how processing tools (steps) are packaged and run, how pipelines are declared, which analyses (presets and run plans) a run can request, and what provenance the platform keeps. Plan references: decisions D1–D8 and D15, cards F0-10 and F1-17. Decision records: [docs/adr/](../adr/README.md).
+Normative specification of contract version **1.3** (history: [versioning.md §2.1](versioning.md#21-history)): how processing tools (steps) are packaged and run, how pipelines are declared, which analyses (presets and run plans) a run can request, and what provenance the platform keeps. Plan references: decisions D1–D8 and D15, cards F0-10 and F1-17. Decision records: [docs/adr/](../adr/README.md).
 
 | Document | Defines | Schema |
 |---|---|---|
@@ -76,3 +76,8 @@ Added in 1.2 ([ADR-0018](../adr/0018-presets-free-mode-external-tools.md); the d
 28. Plan records: `targets` is `{}` for the full plan; `plan_role` is required for planned, unavailable and `upstream_absent` slots of a record with `plan`; `not_requested` only in `preset` and `free` plans ([provenance.md §3.1](provenance.md#31-slot-records)).
 29. The `upstream` block requires `name`, `version`, `homepage`, `image` (by digest) and `licence`, and the tool must also be in `licence.third_party[]` ([step-contract.md §1.8](step-contract.md#18-external-tools-the-upstream-block)).
 30. Declared input origins are `manual` and `external-tool` only; `platform-run` is reserved for a later minor version ([provenance.md §3.3](provenance.md#33-declared-input-origins)).
+
+Added in 1.3 ([ADR-0019](../adr/0019-contract-1-3-citations.md), card CITE-01):
+
+31. A step manifest MAY list `citations`, the references to cite when results depend on the step ([step-contract.md §1.9](step-contract.md#19-citations)); the platform copies them into the slot record (`implementation.citations`).
+32. A run record MAY carry the platform citation (`platform.citation`, from the platform's `CITATION.cff`) and, per slot bundle, the `citation` and `licence` of its `bundle.yaml` ([provenance.md §3.1](provenance.md#31-slot-records)). The research report uses them for its "How to cite" section.

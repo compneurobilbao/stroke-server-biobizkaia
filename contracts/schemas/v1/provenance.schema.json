@@ -66,6 +66,20 @@
         "content_digest": { "$ref": "#/$defs/digest" }
       }
     },
+    "slot_bundle_record": {
+      "description": "A bundle resolved for a slot. citation and licence: contract 1.3, copies of the bundle.yaml citation and licence.spdx (provenance.md 3.1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "id", "version", "content_digest"],
+      "properties": {
+        "name": { "$ref": "#/$defs/snake_id" },
+        "id": { "$ref": "#/$defs/kebab_id" },
+        "version": { "$ref": "#/$defs/semver" },
+        "content_digest": { "$ref": "#/$defs/digest" },
+        "citation": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "licence": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
     "warning": {
       "type": "object",
       "additionalProperties": false,
@@ -274,10 +288,14 @@
             "upstream": {
               "description": "Contract 1.2: copy of the step manifest's upstream block.",
               "$ref": "step.schema.json#/$defs/upstream"
+            },
+            "citations": {
+              "description": "Contract 1.3: copy of the step manifest's citations.",
+              "$ref": "step.schema.json#/$defs/citations"
             }
           }
         },
-        "bundles": { "type": "array", "items": { "$ref": "#/$defs/bundle_record" } }
+        "bundles": { "type": "array", "items": { "$ref": "#/$defs/slot_bundle_record" } }
       },
       "allOf": [
         {
@@ -326,7 +344,13 @@
           "required": ["version", "artefact_types_version"],
           "properties": {
             "version": { "type": "string", "minLength": 1, "maxLength": 64 },
-            "artefact_types_version": { "$ref": "#/$defs/semver" }
+            "artefact_types_version": { "$ref": "#/$defs/semver" },
+            "citation": {
+              "description": "Contract 1.3: how to cite the platform, from its CITATION.cff (provenance.md 3).",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
           }
         },
         "status": { "enum": ["running", "succeeded", "failed", "canceled"] },

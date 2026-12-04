@@ -2,7 +2,7 @@ Research report Lesion and disconnection analysis, stroke lesion-network mapping
 only, not for clinical decisions. The values in this report are research outputs and have not been validated
 for diagnosis, prognosis or treatment. Run 6f1c2a9e-3b7d-4e21-9c55-0d8e4f7a1b23 Case
 c3a81f40-5e92-4b6d-8a17-2f9b0c6d4e85 Pipeline stroke-lnm 0.3.0 Platform version 0.3.0 (artefact types 1.0.0)
-Input set mni-mask Run created 2026-11-13T11:00:00Z Report generator research-report 0.5.1 1. Summary Section
+Input set mni-mask Run created 2026-11-13T11:00:00Z Report generator research-report 0.6.0 1. Summary Section
 Status Lesion available Functional disconnection map available Tract disconnection available Cognitive profile
 absent (input not provided) Lesion volume 12.128 mL, hemisphere: Left, 1 connected component(s). Most
 disconnected tract: toy_cst_left (0.812); 1 of 4 tracts above 0.5. Analysis plan Preset mni-mask-analysis
@@ -44,4 +44,14 @@ lesion_qc c537306779f57d9fd5dc718f4e721849df2d06fd7a1c45c1062340b56a7 f6160 1261
 c2f6ab178200d8937200876490982bd7a94168d916534136c481f9528f c79bce 8292
 tract_disconnectiontract_disconnectionb44c733c05e3ff6f5b3545c4e5d987cee6d5867293582fc91c50b36fd39 e3fb6 101 6.
 Notes This document is for research use only, not for clinical decisions. The machine-readable content of this
-report is in report.json; its bytes are the basis for sealing. • •
+report is in report.json; its bytes are the basis for sealing. The run record does not state a citation for
+every item of section 7 (for example a run record of an earlier contract, or a step or bundle that declares
+none); cite those items by name and version. 7. How to cite If you use these results, cite the platform, every
+step listed below with its version and the references it declares, and every reference bundle listed below
+under the terms of its licence. The versions and image digests are in section 5. 7.1 Platform stroke-server
+0.3.0: no citation stated in the run record. 7.2 Steps Slot Step References to cite lesion-intake lesion-qc
+1.0.0 No reference declared; cite the step by name and version. functional- disconnection fdisconnection-stub
+0.1.0 (stub) None (stub, synthetic output). tract-disconnectionlnm-tracts 1.0.0 No reference declared; cite
+the step by name and version. report research-report 0.3.0 No reference declared; cite the step by name and
+version. 7.3 Reference bundles Bundle Version Licence Citation hcp1065-tracts 1.0.0 not stated No citation
+stated in the run record. • • •

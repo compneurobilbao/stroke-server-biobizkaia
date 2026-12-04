@@ -368,6 +368,8 @@ class RunSlot(Base):
     plan_role: Mapped[str | None] = mapped_column(String(12))
     # Copy of the manifest's `upstream` block of a selected external implementation.
     upstream: Mapped[dict | None] = mapped_column(JSONType)
+    # Copy of the manifest's `citations` (contract 1.3) of the selected implementation.
+    citations: Mapped[list | None] = mapped_column(JSONType)
 
     run = relationship("PipelineRun", back_populates="slots")
     bundles = relationship(

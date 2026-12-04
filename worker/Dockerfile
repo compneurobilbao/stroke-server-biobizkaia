@@ -17,6 +17,8 @@ COPY backend /app/backend
 COPY worker /app/worker
 COPY orchestrator /app/orchestrator
 COPY contracts /app/contracts
+# Platform citation metadata: the orchestrator copies it into run records (contract 1.3).
+COPY CITATION.cff /app/CITATION.cff
 
 ENV PYTHONPATH=/app:/app/backend
 WORKDIR /app/backend

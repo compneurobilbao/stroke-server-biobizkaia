@@ -3,7 +3,7 @@ Solo para uso en investigación, no para decisiones clínicas. Los valores de es
 investigación y no se han validado para diagnóstico, pronóstico ni tratamiento. Ejecución
 4e7a1b93-0c2d-4f68-a5b1-8d3c6e9f2a47 Caso c3a81f40-5e92-4b6d-8a17-2f9b0c6d4e85 Flujo de procesamiento stroke-
 lnm 0.3.0 Versión de la plataforma 0.3.0 (tipos de artefacto 1.0.0) Conjunto de entradas mni-mask Ejecución
-creada 2026-11-13T11:00:00Z Generador del informe research-report 0.5.1 1. Resumen Sección Estado Lesión
+creada 2026-11-13T11:00:00Z Generador del informe research-report 0.6.0 1. Resumen Sección Estado Lesión
 disponible Mapa de desconexión funcional disponible Desconexión de tractos disponible Perfil cognitivo ausente
 (entrada no proporcionada) Volumen de la lesión 12.128 mL, hemisferio: Izquierdo, 1 componente(s) conexo(s).
 Tracto más desconectado: toy_cst_left (0.812); 1 de 4 tractos por encima de 0.5. Herramienta externa: los
@@ -62,4 +62,17 @@ externa example- segmenter 2.1.0 (declarado por el usuario) 6. Notas Este docume
 investigación, no para decisiones clínicas. El contenido legible por máquina de este informe está en
 report.json; sus bytes son la base del sellado. Al menos un resultado lo produjo una herramienta externa; su
 nombre, versión y licencia están en la sección 5.4. El origen de al menos una entrada aportada lo declaró el
-usuario y la plataforma no lo verifica (sección 5.5). • • • •
+usuario y la plataforma no lo verifica (sección 5.5). El registro de la ejecución no indica una cita para
+todos los elementos de la sección 7 (por ejemplo, un registro de un contrato anterior, o un paso o paquete que
+no declara ninguna); cite esos elementos por su nombre y versión. 7. Cómo citar Si usa estos resultados, cite
+la plataforma, cada paso indicado a continuación con su versión y las referencias que declara, y cada paquete
+de datos de referencia indicado a continuación según los términos de su licencia. Las versiones y los
+resúmenes (digest) de las imágenes están en la sección 5. 7.1 Plataforma stroke-server 0.3.0: el registro de
+la ejecución no indica ninguna cita. 7.2 Pasos Ranura Paso Referencias que citar • • • • • lesion-intake
+lesion-qc 1.0.0 No declara referencias; cite el paso por su nombre y versión. functional- disconnection
+example-fc- tool 1.0.0 Herramienta externa example-fc-tool 2.1.0: Example Authors (2025). An example method
+for functional disconnection. Journal of Examples 1, 1-10. tract- disconnection lnm-tracts 1.0.0 No declara
+referencias; cite el paso por su nombre y versión. report research- report 0.3.0 No declara referencias; cite
+el paso por su nombre y versión. 7.3 Paquetes de datos de referencia Paquete VersiónLicencia Cita
+hcp1065-tracts 1.0.0 no indicadaEl registro de la ejecución no indica ninguna cita. toy-normative-
+connectome1.0.0 no indicadaEl registro de la ejecución no indica ninguna cita.

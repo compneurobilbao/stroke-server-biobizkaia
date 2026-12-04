@@ -14,7 +14,8 @@ without committing:
 - one ``run_inputs`` row per role of the matched input set;
 - one ``run_slots`` row per pipeline slot, in pipeline order, with status,
   reason, ``plan_role``, chosen implementation, ``chosen_by``, the frozen
-  effective parameters and the manifest's ``upstream`` block;
+  effective parameters, the manifest's ``upstream`` block and its ``citations``
+  (contract 1.3);
 - one ``run_slot_bundles`` row per resolved bundle requirement.
 
 A request with neither a preset nor targets is the full plan (rule R0): the same
@@ -306,6 +307,10 @@ def create_run(
             # (data-model.md 8); provenance.md 3.1: present exactly when the
             # manifest has one.
             row.upstream = copy.deepcopy(dict(manifest["upstream"]))
+        if manifest.get("citations"):
+            # Contract 1.3, the same rule: implementation.citations is present exactly
+            # when the manifest has citations.
+            row.citations = list(manifest["citations"])
         _resolve_bundles(db, row, manifest, impl, bundles)
         manifests[name] = manifest
     if refused is not None:  # the failing slot is not in the pipeline: not expected

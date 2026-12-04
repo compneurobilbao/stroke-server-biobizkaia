@@ -1637,9 +1637,10 @@ def test_0012_fills_sizes_of_backfilled_legacy_artefacts(pg_engine, seeded):
 
 REV_PLANS = "0013_run_plans"
 # 0014 was reserved for the removal of the legacy tables and shipped after 0015:
-# ... 0013 -> 0015 -> 0014 (head).
+# ... 0013 -> 0015 -> 0014 -> 0016 (head).
 REV_LOGIN_INDEX = "0015_audit_events_login_index"
-REV_HEAD = "0014_drop_legacy"
+REV_DROP_LEGACY = "0014_drop_legacy"
+REV_HEAD = "0016_run_slot_citations"
 PRESET_SHA = "c" * 64
 RUN_IMAGE = "registry.example.org/team/step@sha256:" + "b" * 64
 PIPELINE_CASE = uuid.UUID("cccccccc-0000-4000-8000-000000000001")
@@ -2459,3 +2460,19 @@ def test_purge_legacy_cases_after_0014(pg_engine, at_0012):
     again = _purge(root, "--yes")
     assert again["case_ids"] == [] and set(again["counts"].values()) == {0}
     assert _count(pg_engine, "SELECT count(*) AS n FROM audit_events") == events_before + 1
+
+
+# ---------------------------------------------------------------------------------------
+# Migration 0016 (card CITE-01, contract 1.3): run_slots.citations, additive.
+# ---------------------------------------------------------------------------------------
+
+
+def test_0016_adds_and_drops_run_slot_citations(pg_engine):
+    alembic("upgrade", "head")
+    assert version(pg_engine) == REV_HEAD
+    assert "citations" in _table_columns(pg_engine, "run_slots")
+    alembic("downgrade", REV_DROP_LEGACY)
+    assert version(pg_engine) == REV_DROP_LEGACY
+    assert "citations" not in _table_columns(pg_engine, "run_slots")
+    alembic("upgrade", "head")
+    assert version(pg_engine) == REV_HEAD

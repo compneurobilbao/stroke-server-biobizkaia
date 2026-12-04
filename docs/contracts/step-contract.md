@@ -1,6 +1,6 @@
-# Step contract 1.2
+# Step contract 1.3
 
-Status: normative. Contract version `1.2`. Decision records: [ADR-0001](../adr/0001-step-contract.md), [ADR-0017](../adr/0017-contract-1-1-sdk-gaps.md) (changes in 1.1), [ADR-0018](../adr/0018-presets-free-mode-external-tools.md) (changes in 1.2: the optional `upstream` block, [1.8](#18-external-tools-the-upstream-block)).
+Status: normative. Contract version `1.3`. Decision records: [ADR-0001](../adr/0001-step-contract.md), [ADR-0017](../adr/0017-contract-1-1-sdk-gaps.md) (changes in 1.1), [ADR-0018](../adr/0018-presets-free-mode-external-tools.md) (changes in 1.2: the optional `upstream` block, [1.8](#18-external-tools-the-upstream-block)), [ADR-0019](../adr/0019-contract-1-3-citations.md) (changes in 1.3: the optional `citations`, [1.9](#19-citations)).
 Schemas: [`contracts/schemas/v1/step.schema.json`](../../contracts/schemas/v1/step.schema.json), [`error.schema.json`](../../contracts/schemas/v1/error.schema.json), [`provenance.schema.json`](../../contracts/schemas/v1/provenance.schema.json).
 Conventions (RFC 2119 keywords, identifiers, hashes, timestamps) are defined in [README.md](README.md#conventions).
 
@@ -26,7 +26,7 @@ Parties named in this document:
 
 | Field | Req. | Meaning | Consumers |
 |---|---|---|---|
-| `contract_version` | MUST | Contract version the step implements, `"1.2"` (or `"1.0"` / `"1.1"` for a step written for those versions, which keeps their rules; rules and fields marked *1.1* or *1.2* below apply only to steps declaring that version or later). A step that uses no 1.2 field MAY keep declaring `"1.1"`. | orchestrator (compatibility), SDK |
+| `contract_version` | MUST | Contract version the step implements, `"1.3"` (or `"1.0"` to `"1.2"` for a step written for those versions, which keeps their rules; rules and fields marked *1.1* or *1.2* below apply only to steps declaring that version or later). A step that uses no 1.2 field MAY keep declaring `"1.1"`. | orchestrator (compatibility), SDK |
 | `kind` | MUST | `Step`. | validator |
 | `name` | MUST | Step identifier, kebab-case, stable across versions. | registry, provenance, UI |
 | `version` | MUST | Semantic version of the step ([versioning.md](versioning.md#3-steps)). | registry, provenance |
@@ -45,6 +45,7 @@ Parties named in this document:
 | `errors[]` | SHOULD | Declared error codes ([4.3](#43-error-codes)). | UI translations, SDK |
 | `reference_test` | SHOULD (MUST for non-stub steps before they are marked validated) | Reference dataset and expected outputs ([1.7](#17-reference-test)). | step CI, nightly CI |
 | `upstream` | MAY (*1.2*) | The external tool the step wraps ([1.8](#18-external-tools-the-upstream-block)). | registry check, run provenance, UI, report |
+| `citations` | MAY (*1.3*) | References to cite when results depend on the step ([1.9](#19-citations)). | run provenance, report |
 
 Unknown fields are rejected (the schemas set `additionalProperties: false`).
 
@@ -132,6 +133,21 @@ upstream:
 5. A new upstream release is a new step version, and the block is part of the manifest, so changing it requires a new step version ([versioning.md §3](versioning.md#3-steps)).
 
 Example: [`contracts/examples/step-lesion-segmenter-wrapper.yaml`](../../contracts/examples/step-lesion-segmenter-wrapper.yaml).
+
+### 1.9 Citations
+
+*1.3.* A step MAY list the references that users must cite when they use its results: the publication of the method it implements, the software it wraps, or both.
+
+```yaml
+citations:
+  - "Author A, Author B. Title of the method paper. Journal. Year. https://doi.org/..."
+```
+
+1. `citations` is a list of 1 to 20 non-empty strings of at most 2000 characters, each one complete reference as it should be printed. Only steps declaring contract 1.3 or later may use it.
+2. The orchestrator copies the list, unchanged, into the slot record of every run that selects the step (`implementation.citations`, [provenance.md §3.1](provenance.md#31-slot-records)), present exactly when the manifest has it. The research report lists it in its "How to cite" section.
+3. The citation of a wrapped tool stays in `upstream.citation` ([1.8](#18-external-tools-the-upstream-block)); `citations` names what to cite for the step itself (for example the method publication of a wrapper of the authors' code). Reference data are cited through their bundles ([bundles.md](bundles.md)), not here.
+4. A reference must come from the upstream project (its README, `CITATION.cff` or publication); a step author MUST NOT invent identifiers such as DOIs. A step without a known reference leaves the field out.
+5. The list is part of the manifest, so changing it requires a new step version ([versioning.md §3](versioning.md#3-steps)); being descriptive, the change is a patch unless something else changes.
 
 ## 2. Invocation
 

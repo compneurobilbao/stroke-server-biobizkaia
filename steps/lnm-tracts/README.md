@@ -24,6 +24,8 @@ rebuilt (a step version identifies one image). Version 1.1.0 adds the atlas-spac
 below, in the wrapper only: the pinned commit and its `src/lnm_tracts.sh` are unchanged. For an
 atlas without `metadata.space` the tables are those of 1.0.x.
 
+**1.1.1 (patch, contract 1.3, card CITE-01).** The manifest declares contract 1.3 and lists `citations`, the references to cite for this step (the COGNET-STROKE preprint, as the CITE section of the lnm repository says; the tract atlas is cited through its bundle), which the platform copies into the run record and the research report lists in its "How to cite" section. Code and results are those of 1.1.0. The DOI of the COGNET-STROKE preprint is left out until the authors confirm it: the upstream READMEs show one DOI and link to another (TODO in `step.yaml`).
+
 ## Contract mapping
 
 - Input `lesion_mask`: binary mask on the 2 mm MNI152NLin6Asym working grid.

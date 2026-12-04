@@ -1,0 +1,22 @@
+# Schema-valid but rejected by validate.py: citations were added in contract 1.3,
+# so a manifest declaring 1.2 may not use them.
+contract_version: "1.2"
+kind: Step
+name: lesion-segmenter-wrapper
+version: 0.1.0
+title: Lesion segmentation (external tool)
+provides: segmentation
+image: {repository: docker.io/compneurobilbaolab/step-lesion-segmenter-wrapper}
+licence:
+  spdx: MIT
+citations:
+  - Example citation of the segmentation method (see https://example.org/method).
+inputs:
+  - {name: ct, type: ct_native}
+outputs:
+  - {name: lesion_mask_native, type: lesion_mask_native}
+parameters:
+  type: object
+  additionalProperties: false
+  properties: {}
+resources: {cpus: 1, memory_mb: 512, wall_time_minutes: 5}

@@ -66,6 +66,9 @@ DATA = STEP_DIR / "tests" / "data"
 PRESET_RUN = "run_provenance_preset.json"  # preset mni-mask-analysis, COGNET if available but absent
 CUSTOM_RUN = "run_provenance_custom.json"  # free plan: lesion QC and report; three slots not requested
 EXTERNAL_RUN = "run_provenance_external.json"  # full plan, external tool, declared mask origin
+# run record of contract 1.3: EXTERNAL_RUN with the platform citation, the citations of the tract
+# step and the citation and licence of its bundle (CITE-01; example texts, not real references)
+CITATIONS_RUN = "run_provenance_citations.json"
 NO_COGNET = tuple(p for p in FILES if p != "cognet_profile")
 NO_TRACT = tuple(p for p in FILES if p != "tract_disconnection")  # QC report without tracts
 
@@ -210,7 +213,7 @@ def test_report_json_golden_without_tract_table_en(tmp_path, reference, no_pdf):
         "cognitive_profile": "available",
     }
     assert doc["tract_disconnection"] == {"status": "absent"}
-    assert doc["generator"] == {"step": "research-report", "version": "0.5.1"}
+    assert doc["generator"] == {"step": "research-report", "version": "0.6.0"}
     absent = [i["port"] for i in doc["inputs"] if not i["present"]]
     assert absent == ["ct_mni", "tract_disconnection"]
 
@@ -242,16 +245,17 @@ def _assert_no_plan_keys(doc: dict) -> None:
 
 
 def test_record_without_plan_gives_the_content_of_report_1_0(tmp_path, reference, no_pdf):
-    """Full-plan output is unchanged apart from the version fields: a 1.0 record adds no key."""
+    """Full-plan output is unchanged apart from the version fields and the "How to cite"
+    section (report 1.4): a 1.0 record adds no other key."""
     staged = Staged(tmp_path, reference)
     assert staged.run() == EXIT_OK
     doc = json.loads(staged.json_bytes())
     _assert_no_plan_keys(doc)
-    assert doc["report_version"] == "1.3" and doc["generator"]["version"] == "0.5.1"
+    assert doc["report_version"] == "1.4" and doc["generator"]["version"] == "0.6.0"
     assert set(doc) == {
         "kind", "report_version", "language", "research_use_only", "research_use_statement",
         "generator", "sections", "notes", "lesion", "functional_disconnection",
-        "tract_disconnection", "cognitive_profile", "provenance", "inputs",
+        "tract_disconnection", "cognitive_profile", "provenance", "inputs", "citations",
     }  # fmt: skip
 
 
@@ -327,6 +331,7 @@ def test_example_input_origin_adds_the_synthetic_example_note(tmp_path, referenc
         "external_tool_used",
         "input_origin_declared_by_user",
         "synthetic_example_input",
+        "citations_incomplete",  # a 1.2 record states no citation (report 1.4)
     ]
 
 
@@ -394,7 +399,11 @@ def test_report_json_golden_external_tool_and_declared_origin_en(tmp_path, refer
             "origin": {"kind": "external-tool", "tool": "example-segmenter", "version": "2.1.0"},
         }
     ]
-    assert doc["notes"] == ["external_tool_used", "input_origin_declared_by_user"]
+    assert doc["notes"] == [
+        "external_tool_used",
+        "input_origin_declared_by_user",
+        "citations_incomplete",  # a 1.2 record states no citation (report 1.4)
+    ]
     functional = next(
         s for s in doc["provenance"]["slots"] if s["slot"] == "functional-disconnection"
     )
@@ -423,15 +432,16 @@ def test_run_record_that_violates_its_schema_is_rejected(tmp_path, reference, no
     assert staged.error()["port"] == "run_provenance"
 
 
-def test_manifest_declares_contract_1_2_and_image_copies_the_schemas():
+def test_manifest_declares_contract_1_3_and_image_copies_the_schemas():
     manifest = (STEP_DIR / "step.yaml").read_text(encoding="utf-8")
-    assert 'contract_version: "1.2"' in manifest
+    assert 'contract_version: "1.3"' in manifest
     dockerfile = (STEP_DIR / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY contracts/schemas /opt/step/contracts/schemas" in dockerfile
     schema = json.loads(
         (REPO / "contracts" / "schemas" / "v1" / "provenance.schema.json").read_text(encoding="utf-8")
     )
     assert "plan" in schema["$defs"]["run_provenance"]["properties"]
+    assert "citation" in schema["$defs"]["run_provenance"]["properties"]["platform"]["properties"]
 
 
 def test_report_json_golden_minimal_es(tmp_path, reference, no_pdf):
@@ -839,7 +849,7 @@ def test_section_slots_are_slots_of_the_stroke_lnm_pipeline():
 # synthetic bundle. These tests build the smallest documents the schemas accept and render them.
 
 CONTRACT_SCHEMAS = REPO / "contracts" / "schemas" / "v1"
-RUN_RECORDS = ("run_provenance.json", PRESET_RUN, CUSTOM_RUN, EXTERNAL_RUN)
+RUN_RECORDS = ("run_provenance.json", PRESET_RUN, CUSTOM_RUN, EXTERNAL_RUN, CITATIONS_RUN)
 SYNTHETIC_MARK = {"en": "(synthetic)", "es": "(sintético)"}
 
 
@@ -993,3 +1003,142 @@ def test_pdf_of_the_minimal_valid_inputs(tmp_path, reference, language):
     assert report_pdftext.squash(f"{bundle['id']} {bundle['version']}") in flat
     assert bundle["content_digest"] in flat
     assert report_pdftext.squash(f"{bundle['version']} {SYNTHETIC_MARK[language]}") not in flat
+
+
+# --- how to cite (CITE-01, contract 1.3, report 1.4) -------------------------------------------
+
+PLATFORM_CITATION = (
+    "Example Lab. stroke-server: a research platform for stroke neuroimaging pipelines with full "
+    "provenance (version 0.3.0). https://example.org/stroke-server"
+)
+TRACT_CITATION = "Example Authors (2024). An example tract disconnection method. Example Journal 1, 1-10."
+ATLAS_CITATION = "Example Atlas Authors (2022). An example tract atlas. Example Data Journal 2, 1-5."
+
+
+def test_committed_citation_record_is_a_valid_13_record():
+    validate = _validate_module()
+    record = json.loads((DATA / CITATIONS_RUN).read_text(encoding="utf-8"))
+    assert record["contract_version"] == "1.3"
+    assert validate.schema_errors(record, "provenance") == []
+    assert validate.check_provenance(record) == []
+
+
+def test_report_json_golden_citations_en(tmp_path, reference, no_pdf):
+    """A 1.3 record: the platform, every step used and every bundle used, with their citations."""
+    staged = Staged(tmp_path, reference, ports=NO_COGNET).with_run_record(CITATIONS_RUN)
+    assert staged.run() == EXIT_OK
+    data = staged.json_bytes()
+    _check_golden_bytes("report_citations_en.json", data)
+    doc = json.loads(data)
+    SCHEMA.validate(doc)
+    cite = doc["citations"]
+    assert cite["platform"] == {"version": "0.3.0", "citation": PLATFORM_CITATION}
+    steps = {s["slot"]: s for s in cite["steps"]}
+    # selected slots in pipeline order; the report's own step is listed with its own version
+    assert list(steps) == ["lesion-intake", "functional-disconnection", "tract-disconnection", "report"]
+    assert steps["tract-disconnection"]["citations"] == [TRACT_CITATION]
+    assert steps["tract-disconnection"]["step_version"] == "1.0.0"
+    assert steps["lesion-intake"]["citations"] == []
+    assert steps["functional-disconnection"]["upstream"]["name"] == "example-fc-tool"
+    assert steps["functional-disconnection"]["upstream"]["citation"].startswith("Example Authors (2025)")
+    assert cite["bundles"] == [
+        {"id": "hcp1065-tracts", "version": "1.0.0", "citation": ATLAS_CITATION,
+         "licence": "LicenseRef-Example-Atlas-Terms"},
+        {"id": "toy-normative-connectome", "version": "1.0.0", "citation": None, "licence": "CC0-1.0"},
+    ]  # fmt: skip
+    # lesion-qc, the report and the connectome bundle declare nothing
+    assert "citations_incomplete" in doc["notes"]
+    # the platform citation is reported once, in citations
+    assert doc["provenance"]["run"]["platform"] == {"artefact_types_version": "1.0.0", "version": "0.3.0"}
+
+
+@pytest.mark.parametrize("record", ["run_provenance.json", PRESET_RUN, CUSTOM_RUN, EXTERNAL_RUN])
+def test_records_without_citations_give_the_section_with_what_is_known(
+    tmp_path, reference, no_pdf, record
+):
+    """Records of contract 1.0 to 1.2 have no citation fields: the section lists the steps and
+    bundles with their versions, nulls where nothing is stated, and the note says so."""
+    staged = Staged(tmp_path, reference).with_run_record(record)
+    assert staged.run() == EXIT_OK
+    doc = json.loads(staged.json_bytes())
+    SCHEMA.validate(doc)
+    cite = doc["citations"]
+    assert cite["platform"]["citation"] is None
+    assert cite["platform"]["version"] == doc["provenance"]["run"]["platform"]["version"]
+    assert cite["steps"] and all(s["citations"] == [] for s in cite["steps"])
+    assert all(b["citation"] is None and b["licence"] is None for b in cite["bundles"])
+    assert "citations_incomplete" in doc["notes"]
+
+
+def test_failed_slots_are_not_cited(tmp_path, reference, no_pdf):
+    """A slot whose recorded attempts all failed produced nothing the report used."""
+    staged = Staged(tmp_path, reference, ports=NO_COGNET).with_run_record(CITATIONS_RUN)
+    path = staged.in_dir / "run_provenance.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    for step in record["steps"]:
+        if step["slot"] == "tract-disconnection":
+            step["execution"]["outcome"] = "failed"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    citations = model.citations_section(record, {"name": "research-report", "version": "0.6.0"})
+    assert "tract-disconnection" not in {s["slot"] for s in citations["steps"]}
+    assert "hcp1065-tracts" not in {b["id"] for b in citations["bundles"]}
+
+
+def test_complete_citations_add_no_note():
+    citations = {
+        "platform": {"version": "1.0.0", "citation": "Platform."},
+        "steps": [
+            {"slot": "a", "step_name": "a", "step_version": "1.0.0", "stub": False, "citations": ["A."]},
+            {"slot": "b", "step_name": "b", "step_version": "1.0.0", "stub": True, "citations": []},
+            {"slot": "c", "step_name": "c", "step_version": "1.0.0", "stub": False, "citations": [],
+             "upstream": {"name": "t", "version": "1", "citation": "T."}},
+        ],
+        "bundles": [{"id": "x", "version": "1.0.0", "citation": "X.", "licence": "CC0-1.0"}],
+    }  # fmt: skip
+    assert model.citations_complete(citations)
+    citations["bundles"][0]["citation"] = None
+    assert not model.citations_complete(citations)
+
+
+@needs_pdf
+@pytest.mark.parametrize(
+    ("language", "heading", "missing"),
+    [
+        ("en", "7. How to cite", "No reference declared; cite the step by name and version."),
+        ("es", "7. Cómo citar", "No declara referencias; cite el paso por su nombre y versión."),
+    ],
+)
+def test_pdf_ends_with_how_to_cite(tmp_path, reference, language, heading, missing):
+    staged = Staged(tmp_path, reference, ports=NO_COGNET, language=language).with_run_record(
+        CITATIONS_RUN
+    )
+    assert staged.run() == EXIT_OK
+    name = f"report_citations_{language}"
+    pdf = _pdf_golden(staged, language, name)
+    assert report_pdftext.pages_without_banner(pdf, language) == []
+    assert report_pdftext.compare(pdf, GOLDEN / f"{name}.txt", language) is None
+    flat = report_pdftext.squash("".join(report_pdftext.page_texts(pdf)))
+    # the section is the last one, after the notes
+    assert flat.rindex(report_pdftext.squash(heading)) > flat.rindex(
+        report_pdftext.squash("6. Notes" if language == "en" else "6. Notas")
+    )
+    for text in (PLATFORM_CITATION, TRACT_CITATION, ATLAS_CITATION, "LicenseRef-Example-Atlas-Terms", missing):
+        assert report_pdftext.squash(text) in flat
+
+
+@needs_pdf
+@pytest.mark.parametrize(
+    ("language", "heading", "absent"),
+    [
+        ("en", "7. How to cite", "no citation stated in the run record."),
+        ("es", "7. Cómo citar", "el registro de la ejecución no indica ninguna cita."),
+    ],
+)
+def test_pdf_how_to_cite_without_citations(tmp_path, reference, language, heading, absent):
+    """A record of contract 1.0: the section is there and says what the record does not state."""
+    staged = Staged(tmp_path, reference, language=language)
+    assert staged.run() == EXIT_OK
+    flat = report_pdftext.squash("".join(report_pdftext.page_texts(staged.out_dir / "report_pdf.pdf")))
+    assert report_pdftext.squash(heading) in flat
+    assert report_pdftext.squash(absent) in flat
+

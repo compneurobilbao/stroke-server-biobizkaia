@@ -286,6 +286,41 @@
 {% if "lesion_mask_differs_from_qc" in r.notes %}
 <li>La máscara de lesión entregada a este informe difiere del volumen registrado por el control de calidad de la lesión; revise la configuración del flujo.</li>
 {% endif %}
+{% if "citations_incomplete" in r.notes %}
+<li>El registro de la ejecución no indica una cita para todos los elementos de la sección 7 (por ejemplo, un registro de un contrato anterior, o un paso o paquete que no declara ninguna); cite esos elementos por su nombre y versión.</li>
+{% endif %}
 </ul>
+
+{% set cite = r.citations %}
+<h2>7. Cómo citar</h2>
+<p>Si usa estos resultados, cite la plataforma, cada paso indicado a continuación con su versión y las referencias que declara, y cada paquete de datos de referencia indicado a continuación según los términos de su licencia. Las versiones y los resúmenes (digest) de las imágenes están en la sección 5.</p>
+<h3>7.1 Plataforma</h3>
+<p>{% if cite.platform.citation %}{{ cite.platform.citation }}{% else %}stroke-server {{ cite.platform.version if cite.platform.version else "" }}: <span class="absent">el registro de la ejecución no indica ninguna cita.</span>{% endif %}</p>
+<h3>7.2 Pasos</h3>
+{% if cite.steps %}
+<table>
+<tr><th>Ranura</th><th>Paso</th><th>Referencias que citar</th></tr>
+{% for s in cite.steps %}
+<tr><td>{{ s.slot }}</td><td>{{ s.step_name }} {{ s.step_version }}{% if s.stub %} (simulado){% endif %}</td><td>
+{% for c in s.citations %}<p class="cite">{{ c }}</p>{% endfor %}
+{% if s.get("upstream") %}<p class="cite">Herramienta externa {{ s.upstream.name }} {{ s.upstream.version }}: {{ s.upstream.citation if s.upstream.citation else "cita no indicada" }}</p>{% endif %}
+{% if not s.citations and not s.get("upstream") %}{% if s.stub %}Ninguna (paso simulado, resultado sintético).{% else %}No declara referencias; cite el paso por su nombre y versión.{% endif %}{% endif %}
+</td></tr>
+{% endfor %}
+</table>
+{% else %}
+<p class="absent">El registro de la ejecución no indica ningún paso.</p>
+{% endif %}
+<h3>7.3 Paquetes de datos de referencia</h3>
+{% if cite.bundles %}
+<table>
+<tr><th>Paquete</th><th>Versión</th><th>Licencia</th><th>Cita</th></tr>
+{% for b in cite.bundles %}
+<tr><td>{{ b.id }}</td><td>{{ b.version }}</td><td>{{ b.licence if b.licence else "no indicada" }}</td><td>{{ b.citation if b.citation else "El registro de la ejecución no indica ninguna cita." }}</td></tr>
+{% endfor %}
+</table>
+{% else %}
+<p>Los pasos de esta ejecución no usaron ningún paquete de datos de referencia.</p>
+{% endif %}
 </body>
 </html>

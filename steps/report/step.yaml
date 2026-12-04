@@ -1,7 +1,7 @@
-contract_version: "1.2"
+contract_version: "1.3"
 kind: Step
 name: research-report
-version: 0.5.1
+version: 0.6.0
 title: Research report
 description: >-
   Builds the research report of a run from the artefacts and JSON outputs of the previous
@@ -32,9 +32,14 @@ description: >-
   its schema default: a COGNET profile without bundle.synthetic (written by COGNET-STROKE for a
   bundle that is not synthetic) gives a report whose bundle is stated as not synthetic, where
   0.5.0 failed; report.json always carries cognitive_profile.bundle.synthetic. Inputs that 0.5.0
-  accepted give the same content apart from the version fields. The figures use nilearn on its
-  bundled MNI152 template (or on
-  the optional ct_mni image when it is provided).
+  accepted give the same content apart from the version fields. Version 0.6.0 declares contract
+  1.3 and ends the report with a "How to cite" section (section 7; report.json key citations,
+  report 1.4): the platform citation of the run record, every step the run used with its
+  version, the references its manifest declares and the citation of a wrapped external tool, and
+  every reference bundle used with its citation and licence. What the record does not state is
+  shown as not stated (note citations_incomplete), so records of contract 1.0 to 1.2 still give a
+  report. The figures use nilearn on its bundled MNI152 template (or on the optional ct_mni image
+  when it is provided).
 provides: report
 image:
   repository: docker.io/example/research-report-step

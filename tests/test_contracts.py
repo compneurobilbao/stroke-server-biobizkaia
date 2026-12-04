@@ -31,6 +31,7 @@ INVALID_LAYER = {
     "provenance-origin-free-text.json": "schema",
     "provenance-rejected-with-outputs.json": "semantic",
     "provenance-run-plan-contract-1-1.json": "semantic",
+    "step-citations-contract-1-2.yaml": "semantic",
     "step-newer-contract.yaml": "semantic",
     "step-parameter-without-default.yaml": "schema",
     "step-tagged-image-bad-version.yaml": "schema",
@@ -42,6 +43,8 @@ EXAMPLES_1_2 = {
     "provenance-run-plan.json",
     "step-lesion-segmenter-wrapper.yaml",
 }
+# Valid examples that use fields added in contract 1.3 (citations, ADR-0019).
+EXAMPLES_1_3 = {"provenance-run-citations.json"}
 
 
 def _errors(issues):
@@ -407,13 +410,17 @@ def _rejected_provenance(version="1.1"):
     return data
 
 
-def test_contract_version_is_1_2_and_examples_declare_their_version():
-    assert v.CONTRACT_VERSION == "1.2"
+def test_contract_version_is_1_3_and_examples_declare_their_version():
+    assert v.CONTRACT_VERSION == "1.3"
     for path in VALID:
-        expected = "1.2" if path.name in EXAMPLES_1_2 else "1.1"
+        expected = (
+            "1.3"
+            if path.name in EXAMPLES_1_3
+            else "1.2" if path.name in EXAMPLES_1_2 else "1.1"
+        )
         assert v.load_file(path)["contract_version"] == expected, path.name
     sdk = (ROOT / "steps/sdk/src/stroke_step_sdk/contracts.py").read_text("utf-8")
-    assert 'SUPPORTED_CONTRACT_VERSION = "1.2"' in sdk
+    assert 'SUPPORTED_CONTRACT_VERSION = "1.3"' in sdk
 
 
 def test_contract_1_0_documents_are_still_accepted(tmp_path):
@@ -421,7 +428,7 @@ def test_contract_1_0_documents_are_still_accepted(tmp_path):
     for path in VALID:
         if path.name == "error-invalid-parameters.json":
             continue  # an undeclared reserved code is valid only from 1.1 (gap 1)
-        if path.name in EXAMPLES_1_2:
+        if path.name in EXAMPLES_1_2 | EXAMPLES_1_3:
             continue  # covered by test_contract_1_1_documents_are_still_accepted
         data = v.load_file(path)
         data["contract_version"] = "1.0"
@@ -647,7 +654,7 @@ def _strip_1_2(data):
 def test_contract_1_1_documents_are_still_accepted(tmp_path):
     """Every 1.1 example validates unchanged, and the 1.2 examples without their 1.2
     fields are valid 1.1 documents: 1.2 only adds."""
-    old = [p for p in VALID if p.name not in EXAMPLES_1_2]
+    old = [p for p in VALID if p.name not in EXAMPLES_1_2 | EXAMPLES_1_3]
     assert _errors(v.validate_files(old)) == []
     paths = []
     for name in ("provenance-run-plan.json", "step-lesion-segmenter-wrapper.yaml"):
@@ -1863,3 +1870,113 @@ def test_every_feasible_plan_gives_an_accepted_plan_record(pipeline):
                     }:
                         assert (slot or target) in kept, (target, plan.targets)
     assert feasible > 20
+
+
+# Contract 1.3: citations (ADR-0019).
+
+
+def _citation_record():
+    return _load("provenance-run-citations.json")
+
+
+def _strip_1_3(data):
+    """A copy of a 1.3 example without the 1.3 fields, declaring 1.2."""
+    data = copy.deepcopy(data)
+    data["contract_version"] = "1.2"
+    data.pop("citations", None)
+    if "platform" in data:
+        data["platform"].pop("citation", None)
+    for s in data.get("slots", []):
+        s.get("implementation", {}).pop("citations", None)
+        for b in s.get("bundles", []):
+            b.pop("citation", None)
+            b.pop("licence", None)
+    return data
+
+
+def test_1_3_run_record_without_its_1_3_fields_is_a_valid_1_2_record():
+    record = _strip_1_3(_citation_record())
+    assert record == _plan_record()
+    assert v.schema_errors(record, "provenance") == []
+    assert v.check_provenance(record) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        (lambda r: r["platform"].update(citation="x"), "platform.citation requires"),
+        (
+            lambda r: _slot(r, "report")["implementation"].update(citations=["x"]),
+            "implementation.citations requires",
+        ),
+        (
+            lambda r: _slot(r, "tract-disconnection")["bundles"][0].update(citation="x"),
+            "bundle 'tracts' citation requires",
+        ),
+        (
+            lambda r: _slot(r, "tract-disconnection")["bundles"][0].update(licence="MIT"),
+            "bundle 'tracts' licence requires",
+        ),
+    ],
+)
+def test_each_1_3_run_field_requires_contract_1_3(change, expected):
+    record = _strip_1_3(_citation_record())
+    change(record)
+    assert v.schema_errors(record, "provenance") == []
+    assert any(
+        expected in e and "contract_version 1.3" in e for e in v.check_provenance(record)
+    )
+    record["contract_version"] = "1.3"
+    assert v.check_provenance(record) == []
+
+
+def test_step_citations_require_contract_1_3():
+    step = _load("step-lesion-segmenter-wrapper.yaml")
+    step["citations"] = ["Example citation (see https://example.org/method)."]
+    assert v.schema_errors(step, "step") == []
+    assert "citations: requires contract_version 1.3" in v.check_step(step, _types())
+    step["contract_version"] = "1.3"
+    assert v.check_step(step, _types()) == []
+    step["citations"] = []
+    assert v.schema_errors(step, "step")  # at least one entry when present
+
+
+def test_slot_record_citations_are_checked_against_the_manifest_and_bundle(tmp_path):
+    record = _citation_record()
+    slot = _slot(record, "tract-disconnection")
+    step = {
+        "contract_version": "1.3",
+        "kind": "Step",
+        "name": "lnm-tracts",
+        "version": "1.0.0",
+        "title": "Tract disconnection",
+        "provides": "tract-disconnection",
+        "image": {"repository": "docker.io/compneurobilbaolab/step-lnm-tracts"},
+        "licence": {"spdx": "MIT"},
+        "citations": list(slot["implementation"]["citations"]),
+        "inputs": [],
+        "outputs": [{"name": "tract_disconnection", "type": "tract_disconnection"}],
+        "parameters": {"type": "object", "additionalProperties": False, "properties": {}},
+        "resources": {"cpus": 1, "memory_mb": 512, "wall_time_minutes": 5},
+    }
+    bundle = _load("bundle-toy-normative-connectome.yaml")
+    tracts = slot["bundles"][0]
+    bundle.update(id=tracts["id"], version=tracts["version"], type="tract-atlas")
+    bundle["citation"] = tracts["citation"]
+    bundle["licence"]["spdx"] = tracts["licence"]
+    tracts["content_digest"] = bundle["content_digest"]
+
+    def errors():
+        paths = []
+        for name, doc in (("run", record), ("step", step), ("bundle", bundle)):
+            target = tmp_path / f"{name}.json"
+            target.write_text(json.dumps(doc), encoding="utf-8")
+            paths.append(target)
+        return [i.message for i in _errors(v.validate_files(paths))]
+
+    assert errors() == []
+    step["citations"] = ["Another citation."]
+    assert any("implementation.citations differs" in e for e in errors())
+    step["citations"] = list(slot["implementation"]["citations"])
+    bundle["citation"] = "Another citation."
+    assert any("bundle 'tracts' citation differs" in e for e in errors())
