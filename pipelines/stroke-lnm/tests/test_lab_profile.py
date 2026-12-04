@@ -66,6 +66,10 @@ PUBLISHED = {
     "lnm-tracts@1.1.0": "docker.io/compneurobilbaolab/step-lnm-tracts@sha256:626754f10150ea63382e48aa481ad784ec789530160135821d854a3639a28941",
     "research-report@0.5.0": "docker.io/compneurobilbaolab/step-research-report@sha256:291d2526343726654d1c5336420db6b5ea8b18e4ece35097f55ef063dec5dd1f",
     "research-report@0.5.1": "docker.io/compneurobilbaolab/step-research-report@sha256:426a6e1dfd7a78f91f4e8455778219daae2869a170f5ae426b6becb2183faff6",
+    "research-report@0.6.0": "docker.io/compneurobilbaolab/step-research-report@sha256:0093a016598cfad598ec26f99ac3e517e2f806ce2e8fcfc15c61bbf2b2559d52",
+    "lnm-tracts@1.1.1": "docker.io/compneurobilbaolab/step-lnm-tracts@sha256:038c434ecaf490a62b3a7eccb9131d1c24048692b3273f0b6cab82e2e1185b58",
+    "cognet-stroke@1.1.1": "docker.io/compneurobilbaolab/step-cognet-stroke@sha256:04f920a25fbf4b02266a8bc977c5489b119761019247948c3e8e183c74e525b5",
+    "ct-lesion-to-mni152@1.0.2": "docker.io/compneurobilbaolab/step-ct-lesion-to-mni152@sha256:ef2094977eff2725da309706b0ea196ef94d9433cea3d08bafb6fa5c802b5f2a",
 }
 # Step versions added by a later change than the release runs above: placeholder digest (and
 # `published: false`) until released and pinned with `registry.py pin`; any real digest after.
@@ -78,12 +82,7 @@ PUBLISHED = {
 # CITE-01: research-report 0.6.0 ("How to cite" section), lnm-tracts 1.1.1, cognet-stroke 1.1.1
 # and ct-lesion-to-mni152 1.0.2 (contract 1.3 citations in the manifest; code and results
 # unchanged). The previous images stay on Docker Hub.
-PENDING_RELEASE = {
-    "research-report@0.6.0",
-    "lnm-tracts@1.1.1",
-    "cognet-stroke@1.1.1",
-    "ct-lesion-to-mni152@1.0.2",
-}
+PENDING_RELEASE: set[str] = set()  # all pinned (CITE-01 images released)
 
 
 @pytest.fixture(scope="module")

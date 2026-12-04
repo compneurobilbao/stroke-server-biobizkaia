@@ -115,7 +115,7 @@ slots:
       allowed:
         - id: ct-lesion-to-mni152
           step: {name: ct-lesion-to-mni152, version: 1.0.2}
-          image: docker.io/compneurobilbaolab/step-ct-lesion-to-mni152@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-ct-lesion-to-mni152@sha256:ef2094977eff2725da309706b0ea196ef94d9433cea3d08bafb6fa5c802b5f2a
           parameter_bindings:
             age_band: case.age_band
 
@@ -172,14 +172,14 @@ slots:
       allowed:
         - id: lnm-tracts
           step: {name: lnm-tracts, version: 1.1.1}
-          image: docker.io/compneurobilbaolab/step-lnm-tracts@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-lnm-tracts@sha256:038c434ecaf490a62b3a7eccb9131d1c24048692b3273f0b6cab82e2e1185b58
         # Same image, pinned to the HCP1065 tract atlas bundle (in MNI152NLin2009aAsym) and to
         # the transform from the lesion space into it: what the deployment profile enables. The
         # entry above takes whichever tract atlas is registered (CI registers a synthetic one in
         # MNI152NLin6Asym, which needs no transform).
         - id: lnm-tracts-hcp1065
           step: {name: lnm-tracts, version: 1.1.1}
-          image: docker.io/compneurobilbaolab/step-lnm-tracts@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-lnm-tracts@sha256:038c434ecaf490a62b3a7eccb9131d1c24048692b3273f0b6cab82e2e1185b58
           bundles:
             tract_atlas: {id: hcp1065-tracts, version: 1.1.0}
             space_transform: {id: xfm-nlin6asym-to-nlin2009aasym, version: 1.0.0}
@@ -200,12 +200,12 @@ slots:
       allowed:
         - id: cognet-stroke
           step: {name: cognet-stroke, version: 1.1.1}
-          image: docker.io/compneurobilbaolab/step-cognet-stroke@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-cognet-stroke@sha256:04f920a25fbf4b02266a8bc977c5489b119761019247948c3e8e183c74e525b5
         # Same image, pinned to the COGNET-STROKE concept maps bundle: what the deployment
         # profile enables (the entry above is for CI, which registers synthetic concept maps).
         - id: cognet-stroke-concept-maps
           step: {name: cognet-stroke, version: 1.1.1}
-          image: docker.io/compneurobilbaolab/step-cognet-stroke@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-cognet-stroke@sha256:04f920a25fbf4b02266a8bc977c5489b119761019247948c3e8e183c74e525b5
           bundles:
             concept_maps: {id: cognet-concept-maps, version: 1.1.0}
 
@@ -229,10 +229,10 @@ slots:
       allowed:
         - id: research-report
           step: {name: research-report, version: 0.6.0}
-          image: docker.io/compneurobilbaolab/step-research-report@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-research-report@sha256:0093a016598cfad598ec26f99ac3e517e2f806ce2e8fcfc15c61bbf2b2559d52
         # Configured variant of the same image: the report text in Spanish.
         - id: research-report-es
           step: {name: research-report, version: 0.6.0}
-          image: docker.io/compneurobilbaolab/step-research-report@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          image: docker.io/compneurobilbaolab/step-research-report@sha256:0093a016598cfad598ec26f99ac3e517e2f806ce2e8fcfc15c61bbf2b2559d52
           parameters:
             language: es
