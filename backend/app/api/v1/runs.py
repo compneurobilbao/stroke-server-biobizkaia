@@ -60,6 +60,7 @@ from app.services.prov_export import MEDIA_TYPE as PROV_MEDIA_TYPE
 from app.services.prov_export import run_to_prov
 from orchestrator.actions import ActionRefused, cancel_run, resume_run
 from orchestrator.executors.base import Accounting
+from orchestrator.queue_order import fair_priority
 from orchestrator.planning import PresetRef, TargetRequest, reason_dict
 from orchestrator.resolution import RunRefused, create_run
 
@@ -155,10 +156,11 @@ def _slot(s: RunSlot, level: str | None = None):
 
 
 def _enqueue(db: Session, run: PipelineRun, queue: RunQueue) -> None:
-    """Enqueue the orchestrator task after commit. A broker failure leaves the run queued;
-    ``recover_pipeline_runs`` re-enqueues it once its heartbeat is stale."""
+    """Enqueue the orchestrator task after commit, with the fair priority of the run
+    (``orchestrator.queue_order``). A broker failure leaves the run queued;
+    ``recover_pipeline_runs`` re-enqueues it after ``ORCHESTRATOR_QUEUED_RECOVERY_SECONDS``."""
     try:
-        task_id = queue.enqueue(run.id)
+        task_id = queue.enqueue(run.id, priority=fair_priority(db, run))
     except Exception:
         log.exception("Could not enqueue run %s", run.id)
         return

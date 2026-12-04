@@ -63,6 +63,19 @@ Finally press **Create case and start run**.
 
 If your deployment offers it, the **Files** step shows **Use the example lesion (synthetic)**. Select it instead of uploading a file. It is a synthetic mask, not patient data, and the run and the report mark it as a synthetic example. Press **Remove** to go back to uploading your own file. A case never mixes an example with your own files.
 
+### Load several lesions at once (batch upload)
+
+To load many lesion masks in one go, go to **Cases** and press **Batch upload**. Every file becomes its own case, checked exactly like a single upload (section 3). Only lesion masks already in MNI152NLin6Asym are accepted; the CT mode is not offered here.
+
+1. Under **Lesion masks in MNI space (.nii.gz or .nii)** select several files, or drag them onto the box. Uncompressed `.nii` files are compressed in your browser before upload. A batch holds at most 20 files unless your administrator changed it (`BATCH_UPLOAD_MAX_FILES`); files beyond the limit are not added and the page says so. Files that are not `.nii.gz` or `.nii`, are empty or were already added (**Already in the list**) are marked on their row and are not sent. Files are uploaded under a neutral name: the original file names never reach the server.
+2. Check the table. **Your reference** starts as the file name without extension and can be edited; it is kept only on this page and in the list you can save at the end, never on the server (the server stores only the label it generates for each case). Optionally set **Sex** and **Age band** per file, or **Remove** a file.
+3. Optionally declare **How was this mask made? (optional)**; it applies to every file of the batch.
+4. Under **Analysis**, **Start the default analysis for each case** is ticked: each case gets a run with the analysis the deployment recommends for a lesion mask in MNI space (its name is shown). Untick it to only create the cases. When the default analysis cannot run in the deployment, the page says so and creates the cases without runs.
+5. Press **Create N cases and start their runs** (or **Create N cases**). The files are sent one after the other; each row shows **Waiting**, **Creating case...**, **Uploading...**, **Starting run...**, then **Run queued** or **Case created**, or the reason it failed. A failed file does not stop the others. A file the server refuses (for example not a NIfTI image) leaves no case behind and is not retried; correct it and add it in a new batch. Keep the page open until all files have been sent: if you try to leave earlier, the page asks first, and the remaining files are not sent if you leave.
+6. At the end the page shows how many cases were created, how many runs were queued and how many files failed. **Retry N failed files** sends only those again. **Save the list (CSV)** saves, on your computer, the table that matches your references to the case labels and run ids; it is not stored on the server, so keep it in a safe place. If you try to leave the page before saving it, the page asks first.
+
+Runs are queued. The server runs a limited number of runs at a time (often one), so the last runs of a large batch can wait for hours. The queue is fair between users: the first waiting run of each user goes before the second run of anybody else, so your batch does not block other users and theirs do not block yours. Each case and run appears in **Cases** as usual.
+
 You can start another run on the same case later with **Run again with the same plan** or **Run again with new files**. The declared origin of a case cannot be changed after its first run ("The declared origin cannot be changed after the first run.").
 
 ## 5. Choose an analysis (preset or run plan)

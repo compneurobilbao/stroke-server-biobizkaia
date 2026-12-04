@@ -22,6 +22,7 @@ The `.env` file must not be committed. It may contain passwords, local paths or 
 | `REDIS_PASSWORD` | Optional Redis password. When set, Compose starts Redis with `requirepass` and the API and workers add it to the two Redis URLs above (unless a URL already has credentials). Empty = Redis without a password. | empty |
 | `STORAGE_ROOT` | Internal path where case inputs, run outputs and logs are stored. The directory name is kept for compatibility with existing deployments. | `/app/data/studies` |
 | `MAX_UPLOAD_SIZE_MB` | Maximum allowed file size, in MB. | `1024` |
+| `BATCH_UPLOAD_MAX_FILES` | Most lesion files the web UI accepts in one batch upload (1 to 200; empty = default). Each file is still uploaded and checked as a single case, so `MAX_UPLOAD_SIZE_MB` and the storage quota apply per file. Published to the UI by `GET /api/v1/config`. | `20` |
 | `CORS_ORIGINS` | Origins allowed for browser calls. | `http://localhost,http://localhost:5173` |
 | `AUTH_SECRET_KEY` | HMAC key used to sign JWT tokens. At least 32 characters; the API refuses the placeholder and shorter keys in every environment. Generate one with `openssl rand -hex 32`. | `change-me-in-production` (refused) |
 | `ALLOW_INSECURE_DEV_KEY` | `1` lets the API start with the placeholder or a short `AUTH_SECRET_KEY`. Local development and tests only. | empty |
@@ -56,6 +57,7 @@ Only used when the Compose profile `pipelines` is enabled (see `docs/deployment.
 | `ORCHESTRATOR_POLL_SECONDS` | Poll interval of running attempts. | `5` |
 | `ORCHESTRATOR_MAX_ATTEMPTS` | Attempts per slot per start or resume. | `2` |
 | `ORCHESTRATOR_LEASE_SECONDS` | Heartbeat age after which another task may take a run over. | `600` |
+| `ORCHESTRATOR_QUEUED_RECOVERY_SECONDS` | How long a run may stay `queued` (never claimed by a worker) before the recovery task assumes its queue message was lost and re-enqueues it, at its fair priority. Runs that simply wait behind others are left alone until then. | `3600` |
 | `ORCHESTRATOR_WORKER_CONCURRENCY` | Pipeline runs one `pipeline-worker` drives at once; also the worker concurrency the admin dashboard shows when no worker answers. | `2` |
 | `PLATFORM_VERSION` | Platform version recorded on new runs. | `0.0.0-dev` |
 | `DOCKER_PROXY_URL` | Base URL of the socket proxy. | `http://docker-proxy:2375` |

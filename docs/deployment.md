@@ -79,6 +79,8 @@ Moving a deployment to another server: [operations/migration.md](operations/migr
 
 Pipeline runs are executed by the orchestrator (`run_pipeline`, `recover_pipeline_runs`). They are deployed behind the Compose profile `pipelines`. Without it, `docker compose config`, `make up` and every running service are the default stack: `api`, `postgres`, `redis`, `mailpit`, `frontend`, `reverse-proxy`. Without the profile no pipeline run can execute, and there is no Celery worker at all; the API (including `/api/health`) does not need one and starts normally.
 
+**Deploy the api and the `pipeline-worker` together** (same release). Since UPLOAD-01 the api sends runs at fair priority levels 0..9, which are separate Redis lists (`orchestrator/queue_order.py`, `worker/celery_app.py`); a `pipeline-worker` of an earlier release reads only levels 0, 3, 6 and 9 and would leave the other runs waiting until it is updated. Updating both in one `make up` / `docker compose up -d` is enough; nothing needs migrating.
+
 Enable it by either of:
 
 ```bash

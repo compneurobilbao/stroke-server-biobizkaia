@@ -5,6 +5,7 @@ import { AdminPage } from './features/admin/AdminPage';
 import { AuthProvider } from './features/auth/AuthContext';
 import { RequireAdmin, RequireAuth } from './features/auth/guards';
 import { LoginPage } from './features/auth/LoginPage';
+import { BatchUpload } from './features/cases/BatchUpload';
 import { CaseDetailPage } from './features/cases/CaseDetailPage';
 import { CasesPage } from './features/cases/CasesPage';
 import { CaseWizard } from './features/cases/CaseWizard';
@@ -38,6 +39,7 @@ export function App() {
             <Route element={<RequireAuth />}>
               <Route path="/cases" element={<CasesPage />} />
               <Route path="/cases/new" element={<CaseWizard />} />
+              <Route path="/cases/batch" element={<BatchUpload />} />
               <Route path="/cases/:caseId" element={<CaseDetailPage />} />
               <Route path="/runs/:runId" element={<RunPage />} />
               <Route path="/runs/:runId/view" element={<ViewerRoute />} />

@@ -309,6 +309,8 @@ class ConfigRead(BaseModel):
     run_plan_policy: Literal["presets_only", "free_for_admins", "free_for_researchers"]
     # Whether the caller may start runs with targets; the UI offers free mode only then.
     free_mode_allowed: bool
+    # Most files the web UI accepts in one batch upload (``BATCH_UPLOAD_MAX_FILES``).
+    batch_upload_max_files: int
 
 
 # ----------------------------------------------------------------------- runs

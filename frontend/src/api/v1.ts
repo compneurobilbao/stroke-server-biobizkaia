@@ -231,6 +231,8 @@ export interface Config {
   deployment_profile: string;
   run_plan_policy: 'presets_only' | 'free_for_admins' | 'free_for_researchers';
   free_mode_allowed: boolean;
+  /** Most files the batch upload accepts at once (`BATCH_UPLOAD_MAX_FILES`); absent on older servers. */
+  batch_upload_max_files?: number;
 }
 
 export interface StepAttempt {
@@ -362,6 +364,15 @@ export const getCase = (api: ApiClient, caseId: string) => api.json<CaseDetail>(
 
 export const createCase = (api: ApiClient, body: CaseCreate) =>
   api.json<CaseDetail>('/v1/cases', { method: 'POST', json: body });
+
+/** Soft-delete a case and its files (refused while a run is active). */
+export const deleteCase = async (api: ApiClient, caseId: string): Promise<void> => {
+  const response = await api.request(`/v1/cases/${enc(caseId)}`, { method: 'DELETE' });
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, payload);
+  }
+};
 
 /** Upload the file of one input role. The file name is not used by the client beyond the upload itself. */
 export const putInput = (api: ApiClient, caseId: string, role: string, file: File, origin?: InputOrigin | null) => {
