@@ -279,16 +279,18 @@ def get_orchestration() -> Orchestration:
 
 
 class RunQueue(Protocol):
-    def enqueue(self, run_id: UUID) -> str | None: ...
+    def enqueue(self, run_id: UUID, priority: int = 0) -> str | None: ...
 
     def revoke(self, task_id: str) -> None: ...
 
 
 class CeleryRunQueue:
-    def enqueue(self, run_id: UUID) -> str | None:
+    def enqueue(self, run_id: UUID, priority: int = 0) -> str | None:
+        """Send the run to the ``pipelines`` queue. ``priority`` 0 is served first
+        (Redis transport; levels in ``worker.celery_app.PIPELINE_PRIORITY_LEVELS``)."""
         from worker.tasks import run_pipeline
 
-        result = run_pipeline.delay(str(run_id))
+        result = run_pipeline.apply_async(args=[str(run_id)], priority=priority)
         return getattr(result, "id", None)
 
     def revoke(self, task_id: str) -> None:

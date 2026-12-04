@@ -3,6 +3,7 @@ import os
 from celery import Celery
 
 from app.core.config import get_settings
+from orchestrator.queue_order import PRIORITY_LEVELS
 
 settings = get_settings()
 
@@ -27,6 +28,13 @@ celery_app = Celery(
 # task_queues): a worker started without ``-Q`` consumes just the default queue, and
 # only the pipeline-worker service (``-Q pipelines``) consumes this one.
 PIPELINE_QUEUE = "pipelines"
+# Fair order of pipeline runs (card UPLOAD-01, orchestrator/queue_order.py): runs are
+# sent with a priority 0..9. With the Redis transport a message goes to one list per
+# priority level and workers pop the lists in this order, so 0 is served first; within
+# a level the order stays first in, first out. One step per level, so that every level
+# is distinct (the default groups them in fours). The api and the pipeline-worker must
+# run the same setting: a worker without it never reads levels 1, 2, 4, 5, 7 and 8.
+PIPELINE_PRIORITY_LEVELS = PRIORITY_LEVELS
 
 celery_app.conf.update(
     # Set explicitly as well (see the environment note above).
@@ -43,6 +51,7 @@ celery_app.conf.update(
     timezone="UTC",
     enable_utc=True,
     worker_prefetch_multiplier=1,
+    broker_transport_options={"priority_steps": list(range(PIPELINE_PRIORITY_LEVELS))},
     # Crash recovery of pipeline runs (docs/data-model.md 7.1). Only effective
     # when a beat process runs (celery -A worker.celery_app.celery_app beat).
     beat_schedule={

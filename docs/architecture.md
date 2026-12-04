@@ -13,7 +13,6 @@ flowchart TB
     API[api FastAPI]
     DB[(PostgreSQL)]
     Redis[(Redis broker)]
-    Worker[worker, default queue]
     PW[pipeline-worker: orchestrator]
     Beat[beat: run recovery]
     DProxy[docker-proxy]
@@ -47,7 +46,6 @@ The original prototype ran a single external processor (`compneuro-anatproc` or 
 
 - `frontend`: interface for cases, runs, results, notifications and administration.
 - `api`: authentication and permissions, cases and input uploads, run creation (plan resolution), results and reports, notifications and preferences, admin dashboard; OpenAPI at `/api/docs` and `/api/v1/docs`.
-- `worker`: Celery worker on the default queue, built from `worker/Dockerfile`.
 - `pipeline-worker`: Celery worker on the `pipelines` queue; drives runs with the orchestrator and is the only service that reaches the `docker-proxy`.
 - `beat`: schedules the recovery of runs whose task was lost.
 - `docker-proxy`: restricted Docker socket proxy used by the docker executor.

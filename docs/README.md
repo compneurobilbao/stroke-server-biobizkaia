@@ -27,6 +27,8 @@ This folder contains the technical and operational documentation of the platform
 - `security.md`: current security state and pending items.
 - `api.md`: main endpoints.
 - `provenance.md`: run provenance as W3C PROV (PROV-O, JSON-LD): endpoint, mapping, tests.
+- `operations/migration.md`: moving the platform to a new server.
+- `zenodo.md`: persistent identifiers (Zenodo), what may be deposited, DMP checklist.
 - `fair.md`: FAIR self-assessment (what the platform does and the gaps); citation metadata in `CITATION.cff` and `codemeta.json` at the repository root.
 - `testing.md`: available tests.
 - `ai-development-rules.md`: rules for AI-assisted development.

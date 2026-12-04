@@ -50,7 +50,10 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       STORAGE_ROOT: ${STORAGE_ROOT:-/app/data/studies}
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-1024}
-      MAX_CONCURRENT_PROCESSING_JOBS: ${MAX_CONCURRENT_PROCESSING_JOBS:-1}
+      # Most files of one batch upload in the web UI (GET /api/v1/config); empty = 20.
+      BATCH_UPLOAD_MAX_FILES: ${BATCH_UPLOAD_MAX_FILES:-}
+      # Fallback capacity shown by the admin dashboard when no worker answers.
+      ORCHESTRATOR_WORKER_CONCURRENCY: ${ORCHESTRATOR_WORKER_CONCURRENCY:-2}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:5173}
       AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-change-me-in-production}
       # The API refuses the placeholder key above (or any key under 32 characters) unless
@@ -112,41 +115,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # Default-queue Celery worker, slim image without any processor. Pipeline runs go to the
-  # `pipelines` queue of pipeline-worker below.
-  worker:
-    build:
-      context: .
-      dockerfile: worker/Dockerfile
-    environment:
-      ENVIRONMENT: ${ENVIRONMENT:-development}
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://neuroimagen:neuroimagen@postgres:5432/neuroimagen}
-      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
-      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-      STORAGE_ROOT: ${STORAGE_ROOT:-/app/data/studies}
-      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-1024}
-      MAX_CONCURRENT_PROCESSING_JOBS: ${MAX_CONCURRENT_PROCESSING_JOBS:-1}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:5173}
-      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost}
-      NOTIFICATIONS_EMAIL_ENABLED: ${NOTIFICATIONS_EMAIL_ENABLED:-true}
-      SMTP_HOST: ${SMTP_HOST:-mailpit}
-      SMTP_PORT: ${SMTP_PORT:-1025}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@example.org}
-      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mailpit:
-        condition: service_started
-    volumes:
-      - ./data:/app/data
-    command: sh -c "celery -A worker.celery_app.celery_app worker --loglevel=INFO --concurrency=$${MAX_CONCURRENT_PROCESSING_JOBS:-1}"
-
   frontend:
     build:
       context: .
@@ -193,6 +161,7 @@ services:
       ORCHESTRATOR_POLL_SECONDS: ${ORCHESTRATOR_POLL_SECONDS:-5}
       ORCHESTRATOR_MAX_ATTEMPTS: ${ORCHESTRATOR_MAX_ATTEMPTS:-2}
       ORCHESTRATOR_LEASE_SECONDS: ${ORCHESTRATOR_LEASE_SECONDS:-600}
+      ORCHESTRATOR_QUEUED_RECOVERY_SECONDS: ${ORCHESTRATOR_QUEUED_RECOVERY_SECONDS:-3600}
       PLATFORM_VERSION: ${PLATFORM_VERSION:-0.0.0-dev}
       DOCKER_PROXY_URL: ${DOCKER_PROXY_URL:-http://docker-proxy:2375}
       DOCKER_EXECUTOR_HOST_PATH_MAP: ${DOCKER_EXECUTOR_HOST_PATH_MAP:-}

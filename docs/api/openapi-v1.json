@@ -411,6 +411,10 @@
       },
       "ConfigRead": {
         "properties": {
+          "batch_upload_max_files": {
+            "title": "Batch Upload Max Files",
+            "type": "integer"
+          },
           "deployment_profile": {
             "title": "Deployment Profile",
             "type": "string"
@@ -432,7 +436,8 @@
         "required": [
           "deployment_profile",
           "run_plan_policy",
-          "free_mode_allowed"
+          "free_mode_allowed",
+          "batch_upload_max_files"
         ],
         "title": "ConfigRead",
         "type": "object"
@@ -4213,7 +4218,7 @@
     },
     "/api/v1/config": {
       "get": {
-        "description": "The deployment profile, its run-plan policy and whether the caller may use free\nmode, so that the UI does not offer it in vain.",
+        "description": "The deployment profile, its run-plan policy and whether the caller may use free\nmode, so that the UI does not offer it in vain, and the most files the UI accepts in\none batch upload.",
         "operationId": "get_config_api_v1_config_get",
         "responses": {
           "200": {

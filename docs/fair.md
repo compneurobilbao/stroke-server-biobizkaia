@@ -30,7 +30,7 @@ Gaps:
 
 - **No persistent identifiers.** The platform, the step images and the bundles have no DOI or
   other persistent identifier. Archiving releases (for example on Zenodo) would give them one,
-  but publishing needs a decision of the project owner and is not done.
+  but publishing needs a decision of the project owner and is not done. The plan, the Zenodo metadata (`.zenodo.json`) and a data management plan checklist are in [zenodo.md](zenodo.md).
 - No entry in a software or data registry; the GitHub repository and the image registry are the
   only places the platform can be found.
 

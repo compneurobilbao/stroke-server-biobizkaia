@@ -1,24 +1,15 @@
 .PHONY: up down logs test test-steps lint format migrate seed clean smoke check-docs check-secrets frontend-rebuild rebuild create-admin backup restore ops-backup ops-restore retention-dry-run retention-execute seed-implementations purge-legacy-cases
 
-WORKER_REPLICAS ?=
 DAYS ?= 90
 
 up:
-	worker_replicas="$(WORKER_REPLICAS)"; \
-	if [ -z "$$worker_replicas" ] && [ -f .env ]; then \
-		worker_replicas="$$(awk -F= '/^[[:space:]]*WORKER_REPLICAS[[:space:]]*=/{value=$$0; sub(/^[^=]*=/, "", value); gsub(/^[[:space:]]+|[[:space:]]+$$/, "", value); print value; exit}' .env)"; \
-	fi; \
-	docker compose up -d --scale worker=$${worker_replicas:-1}
+	docker compose up -d
 
 frontend-rebuild:
 	docker compose up -d --build --force-recreate frontend
 
 rebuild:
-	worker_replicas="$(WORKER_REPLICAS)"; \
-	if [ -z "$$worker_replicas" ] && [ -f .env ]; then \
-		worker_replicas="$$(awk -F= '/^[[:space:]]*WORKER_REPLICAS[[:space:]]*=/{value=$$0; sub(/^[^=]*=/, "", value); gsub(/^[[:space:]]+|[[:space:]]+$$/, "", value); print value; exit}' .env)"; \
-	fi; \
-	docker compose up -d --build --force-recreate --scale worker=$${worker_replicas:-1}
+	docker compose up -d --build --force-recreate
 
 down:
 	docker compose down
