@@ -345,12 +345,7 @@ def test_summary_marks_dry_runs():
 # REPORT-03: research-report 0.5.1 (optional fields of the inputs read with their schema defaults).
 # CITE-01: research-report 0.6.0, lnm-tracts 1.1.1, cognet-stroke 1.1.1 and ct-lesion-to-mni152
 # 1.0.2 (contract 1.3 citations; code and results of the other three unchanged).
-UNRELEASED = {
-    "research-report@0.6.0",
-    "lnm-tracts@1.1.1",
-    "cognet-stroke@1.1.1",
-    "ct-lesion-to-mni152@1.0.2",
-}
+UNRELEASED: set[str] = set()  # all pinned (CITE-01 images released in run 47313776968)
 
 
 def test_committed_registry_has_real_digests_except_unreleased_steps():

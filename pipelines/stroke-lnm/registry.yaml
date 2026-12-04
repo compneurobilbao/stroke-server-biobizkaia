@@ -19,7 +19,7 @@ pipeline: {id: stroke-lnm, version: 0.14.0}
 # ct-lesion-to-mni152 1.0.2 (card CITE-01, contract 1.3 citations) wait for their release:
 # release-steps publishes them, then `registry.py pin` writes their digests and sets this back
 # to true.
-published: false
+published: true
 
 # kind: real     a merged step that runs on real data
 #       stub     synthetic output, only enabled in the ci profile (and demo deployments)
@@ -85,7 +85,7 @@ implementations:
         status: reference-tested
         notes: >-
           The step's reference test runs in CI on synthetic or public data. No signed validation record exists, so it is not validated. Known limitation: the step's regression floor on its reference case is Dice 0.40.
-      image: docker.io/compneurobilbaolab/step-ct-lesion-to-mni152@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: docker.io/compneurobilbaolab/step-ct-lesion-to-mni152@sha256:ef2094977eff2725da309706b0ea196ef94d9433cea3d08bafb6fa5c802b5f2a
       # Wrapper of this repository; the author's package is installed unmodified from the
       # upstream commit (steps/ct-lesion-to-mni152/upstream.env, kept equal by `check`).
       source:
@@ -176,7 +176,7 @@ implementations:
           The step's reference test runs in CI on synthetic or public data, including the
           atlas-space resampling with synthetic identity and shift transforms. No signed
           validation record exists, so it is not validated.
-      image: docker.io/compneurobilbaolab/step-lnm-tracts@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: docker.io/compneurobilbaolab/step-lnm-tracts@sha256:038c434ecaf490a62b3a7eccb9131d1c24048692b3273f0b6cab82e2e1185b58
       # A port in this repository of the author's src/lnm_tracts.sh: the released image contains
       # no code of the lnm repository. `upstream` names the commit whose unmodified script CI runs
       # for the comparison only (Dockerfile target `legacy`, never released;
@@ -219,7 +219,7 @@ implementations:
         status: reference-tested
         notes: >-
           The step's reference test runs in CI on synthetic or public data. No signed validation record exists, so it is not validated.
-      image: docker.io/compneurobilbaolab/step-cognet-stroke@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: docker.io/compneurobilbaolab/step-cognet-stroke@sha256:04f920a25fbf4b02266a8bc977c5489b119761019247948c3e8e183c74e525b5
       # Wrapper of this repository; it calls compute_cdr and compute_overlap of the author's
       # src/cdr.py, copied unmodified from the upstream commit (steps/cognet-stroke/upstream.env).
       source:
@@ -240,7 +240,7 @@ implementations:
         status: reference-tested
         notes: >-
           The step's reference test runs in CI on synthetic or public data. No signed validation record exists, so it is not validated.
-      image: docker.io/compneurobilbaolab/step-research-report@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: docker.io/compneurobilbaolab/step-research-report@sha256:0093a016598cfad598ec26f99ac3e517e2f806ce2e8fcfc15c61bbf2b2559d52
       source: {repository: this, dockerfile: steps/report/Dockerfile}
     research-report-es:
       step: {name: research-report, version: 0.6.0}
@@ -249,7 +249,7 @@ implementations:
         status: reference-tested
         notes: >-
           The step's reference test runs in CI on synthetic or public data. No signed validation record exists, so it is not validated.
-      image: docker.io/compneurobilbaolab/step-research-report@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      image: docker.io/compneurobilbaolab/step-research-report@sha256:0093a016598cfad598ec26f99ac3e517e2f806ce2e8fcfc15c61bbf2b2559d52
       source: {repository: this, dockerfile: steps/report/Dockerfile}
 
 # Stages that exist in the plan of the platform but cannot be used yet. The API lists them next to
