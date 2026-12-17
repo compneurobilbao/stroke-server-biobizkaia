@@ -86,6 +86,7 @@ jobs:
           YES=1 bash scripts/dev/synthetic_stack.sh clean
           test ! -e .env
           test ! -e data/synthetic
+          test ! -e .synthetic-http-port.compose.yml
 
       - uses: actions/upload-artifact@v4.6.0
         if: always()

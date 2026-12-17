@@ -50,6 +50,9 @@ log() { printf '==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
+# Generated when HTTP_PORT is not 80. Kept outside $SYN_DIR, which `clean` deletes before its
+# last compose command (the .env names this file in COMPOSE_FILE until the very end).
+PORT_OVERRIDE=".synthetic-http-port.compose.yml"
 compose() { docker compose --profile pipelines "$@"; }
 # -T: no pseudo-terminal, so that the commands also work without one (CI, pipes)
 exec_api() { compose exec -T api "$@"; }
@@ -145,7 +148,7 @@ cmd_env() {
     echo "EXAMPLE_INPUTS_DIR=/app/backend/example_inputs"
     if [ "$port" != "80" ]; then
       echo "COMPOSE_PATH_SEPARATOR=:"
-      echo "COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:$SYN_DIR/compose.http-port.yml"
+      echo "COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:$PORT_OVERRIDE"
     fi
   } > .env
   if [ "$port" != "80" ]; then
@@ -155,7 +158,7 @@ cmd_env() {
       echo "  reverse-proxy:"
       echo "    ports: !override"
       echo "      - \"$port:80\""
-    } > "$SYN_DIR/compose.http-port.yml"
+    } > "$PORT_OVERRIDE"
   fi
   log ".env written (the signing key is not shown):"
   sed 's/^AUTH_SECRET_KEY=.*/AUTH_SECRET_KEY=<generated>/' .env
@@ -371,6 +374,7 @@ cmd_clean() {
     rm -f .env
     log ".env written by this script removed"
   fi
+  if [ -f "$PORT_OVERRIDE" ] && grep -qxF "$MARKER" "$PORT_OVERRIDE"; then rm -f "$PORT_OVERRIDE"; fi
   log "clean: done (the pulled step images are kept; 'docker image prune' removes unused images)"
 }
 
