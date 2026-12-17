@@ -1,3 +1,5 @@
+> **Historical branch.** This is the master's thesis (TFM) prototype as it was in July 2026, kept for reference only and no longer maintained. The current platform is on the `main` branch (production) and `develop` (development).
+
 # neuroimagen-server-biocruces
 
 Repositorio para el TFM **"Diseño e implementación de un servicio de procesamiento de imágenes de resonancia magnética para la generación automática de informes clínicos en Neurorrehabilitación"**.
