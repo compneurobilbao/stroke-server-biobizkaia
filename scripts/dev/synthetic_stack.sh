@@ -197,8 +197,10 @@ cmd_layout() {
   # Synthetic fixtures committed in this repository (CC0-1.0).
   cp -R fixtures/data/bundles/toy-normative-connectome/1.0.0 "$SYN_DIR/incoming/toy-normative-connectome"
   cp -R fixtures/data/bundles/toy-tract-atlas/1.0.0 "$SYN_DIR/incoming/toy-tract-atlas"
-  # Step containers run as an unrelated numeric user and must traverse and read these.
-  chmod -R a+rX "$SYN_DIR"
+  # Step containers run as an unrelated numeric user and must traverse and read these. Only
+  # what this step wrote: generated/ is written by the api container (root) and handled there.
+  chmod a+rX data "$SYN_DIR"
+  chmod -R a+rX "$SYN_DIR/pipelines" "$SYN_DIR/step-manifests" "$SYN_DIR/incoming"
   find "$SYN_DIR" -maxdepth 3 -not -path "$SYN_DIR/generated*" -print
 }
 
