@@ -2,6 +2,8 @@
 
 ## Local Environment
 
+The quickest way to a working stack with real analyses on synthetic data is `make synthetic-up` ([getting-started-synthetic.md](getting-started-synthetic.md)). A plain stack configured by hand:
+
 ```bash
 cp .env.example .env
 sed -i "s/^AUTH_SECRET_KEY=.*/AUTH_SECRET_KEY=$(openssl rand -hex 32)/" .env  # the API refuses the placeholder key
@@ -10,6 +12,14 @@ make test
 ```
 
 The meaning of each `.env` variable is documented in `docs/configuration.md`.
+
+## Branches
+
+- `develop` is the development branch: branch from it (one branch per card) and open pull requests against it.
+- `main` is production: the lab instance runs it. A release merges `develop` into `main` (after CI is green and with the owner's approval); nothing else lands on `main`.
+- `old` holds the historical master's thesis prototype. It is not maintained.
+
+CI (`.github/workflows/ci.yml` and the other workflows) runs on pull requests and on pushes to both `develop` and `main`.
 
 ## Backend
 
@@ -65,7 +75,7 @@ Create the first admin:
 make create-admin EMAIL=admin@example.org
 ```
 
-Runs can be canceled and resumed; step logs are available per attempt. The admin dashboard shows the queue of step attempts, storage, services, users and cases by status. Backup and restore, notifications, per-user quotas and retention via CLI are available. Multiple upload is left for a later phase.
+Runs can be canceled and resumed; step logs are available per attempt. The admin dashboard shows the queue of step attempts, storage, services, users and cases by status. Backup and restore, notifications, per-user quotas and retention via CLI are available. Batch upload (one case per file) is available in the web interface (UPLOAD-01, docs/api.md).
 
 Minimum expected permissions:
 
@@ -80,7 +90,6 @@ Outside the current implementation:
 - Complete `viewer` role.
 - Advanced institutional email.
 - Automatic retention.
-- Multiple upload.
 - 2FA.
 - Formal clinical review with reviewer, date, comments and validated external criteria.
 

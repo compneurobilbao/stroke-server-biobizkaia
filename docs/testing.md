@@ -58,6 +58,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and on pu
 
 The step SDK and template tests (`steps/`) are not part of `make test`: they use their own pinned dependencies (`steps/sdk/requirements-image.txt`, e.g. a different numpy pin than `backend/requirements.txt`) and need the SDK installed. Run them with `make test-steps` in a separate virtualenv; CI runs them in `.github/workflows/steps.yml`. Synthetic fixtures are already checked by `tests/test_fixtures.py`, which `make test` collects.
 
+`.github/workflows/synthetic-stack.yml` (job `synthetic-stack`; pull requests that touch `scripts/dev/`, `docs/getting-started-synthetic.md`, the `Makefile`, the Compose files or `scripts/e2e/real_stack.sh`, a weekly schedule and manual runs) starts the local synthetic stack of [getting-started-synthetic.md](getting-started-synthetic.md) from a clean checkout with `scripts/dev/synthetic_stack.sh up` (published step images, nothing built for the steps), runs `scripts/dev/synthetic_smoke.py` (two analyses through the HTTP API, each must succeed with a report PDF), checks that a second `up` is idempotent, then `down` and `clean`.
+
 All of these can be reproduced locally with the make targets above. Third-party actions are pinned to exact versions.
 
 ## Running the suites on PostgreSQL

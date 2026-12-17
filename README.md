@@ -36,6 +36,10 @@ The single-processor flow of the original prototype (`processor_adapter`, `compn
 
 ## Quick Start
 
+**New here?** To try the platform on synthetic data with real analyses, without any configuration, follow [docs/getting-started-synthetic.md](docs/getting-started-synthetic.md): `make synthetic-up` starts the whole stack with the published step images, synthetic reference data and an admin account.
+
+A plain stack, configured by hand:
+
 ```bash
 cp .env.example .env
 sed -i "s/^AUTH_SECRET_KEY=.*/AUTH_SECRET_KEY=$(openssl rand -hex 32)/" .env  # the API refuses the placeholder key
@@ -44,6 +48,12 @@ make create-admin EMAIL=admin@example.org
 ```
 
 Open `http://localhost` for the GUI and `http://localhost/api/docs` for Swagger/OpenAPI.
+
+## Branches
+
+- `develop`: development. Branch from it and open pull requests against it.
+- `main`: production, what the lab instance runs. A release merges `develop` into `main`.
+- `old`: the historical master's thesis prototype (July 2026), kept for reference only.
 
 Researchers using the web platform: see the user guide in [English](docs/user-guide/en.md) or [Spanish](docs/user-guide/es.md).
 
@@ -126,7 +136,7 @@ Each top-level folder includes its own `README.md` explaining what it is for and
 - No integrated DICOM anonymisation.
 - No formal clinical review; results can be marked as technical only, reviewed or validated for internal traceability.
 - Initial data retention is handled via CLI/configuration, real deletion is disabled by default and there is no GUI screen for it in this version.
-- No multiple upload or batches.
+- Batch upload creates one case per file through the single-case API; there is no batch endpoint.
 - No MinIO/S3 in this version.
 - The research report is not a clinical report.
 
@@ -134,4 +144,4 @@ Each top-level folder includes its own `README.md` explaining what it is for and
 
 The forward-looking plan is `docs/plan/IMPLEMENTATION_PLAN.md`. The older phase-based roadmap in `docs/roadmap.md` is superseded by it and kept for reference; its **Phase 6 — Notifications** already added internal notices and configurable SMTP without heavy attachments.
 
-Left for later: Google/OIDC, ORCID, multiple uploads, an advanced admin retention screen, configurable processing flows and institutional integration.
+Left for later: Google/OIDC, ORCID, an advanced admin retention screen, configurable processing flows and institutional integration.
