@@ -1,6 +1,6 @@
 # Stroke-server platform and pipelines — implementation plan
 
-Version 0.3 (public edition), 13 Nov 2026. Planner: Claude Fable. Approved by the project owner.
+Version 0.3 (public edition), 13 Nov 2026; amended 17 Dec 2026 (branching model, section 7). Planner: Claude Fable. Approved by the project owner.
 This is the public edition of the plan: internal inputs, institutional matters and the decision log are kept outside the repository.
 
 How to use this document: sections 1-3 give the assessment, the target architecture and the phases. Section 5 holds the task cards; each card is handed to one agent together with the repository.
@@ -33,7 +33,7 @@ I read the code of `stroke-server-biobizkaia` (`develop`), `CTLesion2MNI152`, `l
 ### 1.3 Technical debt and hygiene
 
 - **No CI.** Tests and lint only run when somebody runs them.
-- **`develop` and `main` have divergent histories.** `AGENTS.md` requires `main` to be free of agent files, so commits are re-created on `main` with different hashes. This makes releases and hotfixes error-prone.
+- **`develop` and `main` have divergent histories.** `AGENTS.md` requires `main` to be free of agent files, so commits are re-created on `main` with different hashes. This makes releases and hotfixes error-prone. *(Resolved 17 Dec 2026: `main` now follows `develop` by merges only; see section 7.)*
 - **Frontend:** one 911-line `main.jsx`, no router, no tests, all dependencies pinned to `latest`, Spanish strings hard-coded.
 - **Auth:** JWT in `localStorage` (the roadmap already flags it). No self-registration, no terms acceptance, no clinician or coordinator roles.
 - **`routes.py` is 1,384 lines** holding every endpoint and helper.
@@ -192,7 +192,7 @@ Common rules for every card (not repeated below):
 - Never use, request or copy patient data. Fixtures are synthetic or public with a compatible licence.
 - Branch `feat/<card-id>-<slug>` from `develop`; one PR; Conventional Commits; `make test`, `make lint`, `make check-docs`, `make check-secrets` and the frontend build must pass.
 - Update the docs touched by the change in the same PR. English only.
-- Do not deploy, push to `main`, run destructive migrations or touch the server unless the card says so and the PI has approved that deployment.
+- Do not deploy, push or merge to `main`, run destructive migrations or touch the server unless the card says so and the PI has approved that release or deployment.
 - "Touches" lists the only areas the card may modify. Parallel cards never share a "Touches" area.
 
 ### 5.1 Phase 0 — lane A: hygiene and English migration
@@ -461,12 +461,12 @@ Any failure that only appears on real data is reported by lab staff as an issue 
 
 ## 7. Review, integration and deployment protocol
 
-- **Branches.** `develop` is the integration branch. One branch and one PR per card. `main` receives release merges only. Agent files live on both branches.
+- **Branches.** `main` is production: the lab instance runs a checkout of `main`. `develop` is the development and integration branch: one branch and one PR per card, merged into `develop`. A release merges `develop` into `main` (a merge or fast-forward, never a rewrite, so both branches share one history), only after the PI approves it and only when `pipelines/stroke-lnm/registry.yaml` says `published: true`. `old` keeps the master's thesis prototype for reference and is never deployed. Agent files live on `main` and `develop`.
 - **Definition of done.** Acceptance criteria met and shown in the PR (commands and output); CI green; docs updated; no new Spanish text; no secrets; "Touches" respected; changelog entry.
 - **Opus review** is mandatory where the card says so, and for any PR that changes: `contracts/`, `orchestrator/`, auth, migrations, de-identification, sealing, statistical code, or `AGENTS.md`. The reviewer gets the diff and the card, not the implementer's summary. Findings are fixed by the implementing agent in the same PR.
 - **Hand-off.** Each PR description ends with: what was done, what was not, how it was verified, follow-ups proposed as new card stubs.
 - **Contract changes** after F0-10 need a new ADR and a version bump; steps declare the contract version they implement.
-- **Deployment.** Only from a tagged commit on `develop` (later `main`), only after the PI says so for that tag. Sequence: backup (`make backup`) → pull images by digest → migrate → smoke test → synthetic e2e case → record versions in `docs/operations-manual.md`. Rollback: previous tag + restore backup if a migration ran. Agents never deploy while real jobs are running; they check the queue first.
+- **Deployment.** Only from a commit on `main`, only after the PI says so for that commit. Sequence: backup (`make backup`) → pull images by digest → migrate → smoke test → synthetic e2e case → record versions in `docs/operations-manual.md`. Rollback: the previous `main` commit + restore backup if a migration ran. A staging instance may run `develop` to test a release before it is merged into `main`. Agents never deploy while real jobs are running; they check the queue first.
 - **Server access.** A dedicated deploy account with the minimum rights; no agent reads or copies anything under the case store other than the synthetic case it created.
 - **Humans in the loop.** The PI approves: ADRs, the data model, each deployment. Scientific correctness of method steps (F0-24, F1-09, F1-10, F1-11) is signed off by the responsible scientist on real data before the step is marked "validated" in the registry.
 
