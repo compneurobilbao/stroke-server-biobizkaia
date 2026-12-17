@@ -35,6 +35,10 @@ jobs:
     name: synthetic-stack
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # A non-default port exercises the HTTP_PORT override (generated compose file, COMPOSE_FILE).
+    env:
+      HTTP_PORT: "8080"
+      BASE_URL: http://localhost:8080
     steps:
       - uses: actions/checkout@v4.2.2
 
@@ -55,6 +59,12 @@ jobs:
         run: |
           test ! -e .env
           bash scripts/dev/synthetic_stack.sh up
+
+      - name: The web interface is on HTTP_PORT, not on port 80
+        run: |
+          curl -fsS -m 10 "$BASE_URL/api/health"
+          if curl -fsS -m 5 http://localhost/api/health >/dev/null 2>&1; then echo "port 80 answers"; exit 1; fi
+          grep -q '^APP_PUBLIC_BASE_URL=http://localhost:8080$' .env
 
       - name: Two analyses end to end through the API
         run: python3 scripts/dev/synthetic_smoke.py --out "$RUNNER_TEMP/smoke"
