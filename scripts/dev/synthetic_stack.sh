@@ -214,6 +214,9 @@ cmd_start() {
   local url
   url="$(base_url)"
   compose up -d --build
+  # nginx resolves the api and frontend addresses when it starts: after either container was
+  # recreated (a rebuild), a proxy that kept running would answer 502. Restarting it is cheap.
+  compose restart reverse-proxy
   log "waiting for $url/api/health"
   for _ in $(seq 1 120); do
     if curl -fsS "$url/api/health" > /dev/null 2>&1; then
