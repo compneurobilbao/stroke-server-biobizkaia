@@ -2,6 +2,10 @@
 
 Record of decisions about the agent configuration of this repository: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.opencode/`, `opencode.json` and `docs/ai-development-rules.md`. Newest entry first.
 
+## 2026-12-17: branching model (card DOCS-03)
+
+The owner set the branching model: `main` is production (the lab instance runs it), `develop` is development (pull requests target it), a release merges `develop` into `main`, and the historical thesis prototype that `main` used to hold is kept on the branch `old`. `AGENTS.md`, `docs/ai-development-rules.md` and `.claude/commands/prepare-release.md` now say so; deployment happens only from `main`. This replaces "`main` is a fast-forward of tagged `develop` commits" of the entry below. No tool permission changed: pushes to `main` and `develop` stay denied to agents.
+
 ## 2026-11-13: rules aligned with the implementation plan (card F0-06)
 
 ### Why

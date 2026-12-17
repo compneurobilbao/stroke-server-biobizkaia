@@ -18,7 +18,7 @@ Zenodo reads [`.zenodo.json`](../.zenodo.json) at the repository root and, when 
 ### Open decisions
 
 - **Open decision:** the author list and affiliations of the deposit. Today only the lab is named. Individual authors and ORCID iDs can be added to `CITATION.cff` and `.zenodo.json` once the owner has decided who is credited.
-- **Open decision:** the first release number and when to tag it (`CITATION.cff` currently says `0.1.0`), and whether releases are tagged on `develop` or on a release branch.
+- **Open decision:** the first release number and when to tag it (`CITATION.cff` currently says `0.1.0`), and the tag naming. Releases are merges of `develop` into `main` (docs/deployment.md, "Branches and releases"), so the release tags go on `main`.
 - **Open decision:** funding information (`grants` in `.zenodo.json`). It is left out on purpose.
 - The release archive contains the repository only. Step images stay on the public image registry, pinned by digest; they have no DOI of their own and the digests in the run provenance identify them. **Open decision:** whether wrapped third-party tools get their own citation entries.
 

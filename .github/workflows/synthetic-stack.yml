@@ -1,0 +1,100 @@
+name: synthetic stack
+
+# Card DOCS-03: the local synthetic stack of docs/getting-started-synthetic.md, exactly as a new
+# collaborator starts it, from a clean checkout. `scripts/dev/synthetic_stack.sh up` builds only
+# the platform services, pulls the step images published on Docker Hub by the digests committed
+# in pipelines/stroke-lnm/registry.yaml (nothing is built for the steps), generates and
+# registers the synthetic bundles, seeds the `ci` profile and creates an admin. Then
+# `scripts/dev/synthetic_smoke.py` runs two analyses through the HTTP API (an uploaded synthetic
+# lesion with the default implementations, and the synthetic example input with the real
+# flnm-fast step on the synthetic cohort) and checks that both succeed with a report PDF.
+# The weekly run catches a published image or a base image that stopped working.
+
+on:
+  pull_request:
+    paths:
+      - "scripts/dev/**"
+      - "docs/getting-started-synthetic.md"
+      - "Makefile"
+      - "docker-compose*.yml"
+      - "scripts/e2e/real_stack.sh"
+      - ".github/workflows/synthetic-stack.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"  # Mondays 05:17 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: synthetic-stack-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic-stack:
+    name: synthetic-stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # A non-default port exercises the HTTP_PORT override (generated compose file, COMPOSE_FILE).
+    env:
+      HTTP_PORT: "8080"
+      BASE_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Lint the helper scripts
+        run: |
+          bash -n scripts/dev/synthetic_stack.sh
+          shellcheck scripts/dev/synthetic_stack.sh
+          python3 -m py_compile scripts/dev/synthetic_smoke.py
+
+      - name: Throwaway admin credentials (generated here, never committed)
+        run: |
+          value="$(openssl rand -hex 16)"
+          echo "::add-mask::$value"
+          echo "ADMIN_PASSWORD=$value" >> "$GITHUB_ENV"
+          echo "ADMIN_EMAIL=synthetic-admin@example.org" >> "$GITHUB_ENV"
+
+      - name: synthetic_stack.sh up (clean checkout, no .env)
+        run: |
+          test ! -e .env
+          bash scripts/dev/synthetic_stack.sh up
+
+      - name: The web interface is on HTTP_PORT, not on port 80
+        run: |
+          curl -fsS -m 10 "$BASE_URL/api/health"
+          if curl -fsS -m 5 http://localhost/api/health >/dev/null 2>&1; then echo "port 80 answers"; exit 1; fi
+          grep -q '^APP_PUBLIC_BASE_URL=http://localhost:8080$' .env
+
+      - name: Two analyses end to end through the API
+        run: python3 scripts/dev/synthetic_smoke.py --out "$RUNNER_TEMP/smoke"
+
+      - name: A second `up` is idempotent and keeps the .env
+        run: |
+          before="$(sha256sum .env)"
+          bash scripts/dev/synthetic_stack.sh up
+          test "$before" = "$(sha256sum .env)"
+
+      - name: Compose logs
+        if: always()
+        run: bash scripts/dev/synthetic_stack.sh logs > compose-logs.txt 2>&1 || true
+
+      - name: down, then clean
+        if: always()
+        run: |
+          bash scripts/dev/synthetic_stack.sh down
+          YES=1 bash scripts/dev/synthetic_stack.sh clean
+          test ! -e .env
+          test ! -e data/synthetic
+          test ! -e .synthetic-http-port.compose.yml
+
+      - uses: actions/upload-artifact@v4.6.0
+        if: always()
+        with:
+          name: synthetic-stack
+          # Synthetic data only; the credentials exist only on this runner and are masked.
+          path: |
+            compose-logs.txt
+            ${{ runner.temp }}/smoke
+          if-no-files-found: warn
+          retention-days: 7

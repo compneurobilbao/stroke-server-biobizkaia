@@ -1,4 +1,4 @@
-.PHONY: up down logs test test-steps lint format migrate seed clean smoke check-docs check-secrets frontend-rebuild rebuild create-admin backup restore ops-backup ops-restore retention-dry-run retention-execute seed-implementations purge-legacy-cases
+.PHONY: up down logs test test-steps lint format migrate seed clean smoke check-docs check-secrets frontend-rebuild rebuild create-admin backup restore ops-backup ops-restore retention-dry-run retention-execute seed-implementations purge-legacy-cases synthetic-up synthetic-down synthetic-status synthetic-logs synthetic-clean synthetic-smoke
 
 DAYS ?= 90
 
@@ -90,3 +90,25 @@ check-docs:
 
 check-secrets:
 	./scripts/check-no-secrets.sh
+
+# Local stack on synthetic data only, with the published step images (card DOCS-03,
+# docs/getting-started-synthetic.md). Never for a deployment: it writes a throwaway .env.
+synthetic-up:
+	bash ./scripts/dev/synthetic_stack.sh up
+
+synthetic-down:
+	bash ./scripts/dev/synthetic_stack.sh down
+
+synthetic-status:
+	bash ./scripts/dev/synthetic_stack.sh status
+
+synthetic-logs:
+	bash ./scripts/dev/synthetic_stack.sh logs
+
+# Deletes the database, the case files and data/synthetic (asks first; YES=1 to skip).
+synthetic-clean:
+	bash ./scripts/dev/synthetic_stack.sh clean
+
+# Two analyses end to end through the API: ADMIN_PASSWORD=<printed by synthetic-up> make synthetic-smoke
+synthetic-smoke:
+	python3 ./scripts/dev/synthetic_smoke.py

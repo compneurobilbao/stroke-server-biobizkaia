@@ -28,6 +28,10 @@ data/
       metadata.json
 ```
 
+## Synthetic Stack
+
+`scripts/dev/synthetic_stack.sh` (docs/getting-started-synthetic.md) keeps its pipeline copy, step manifests and synthetic bundles under `data/synthetic/`, and registers the bundles under `data/bundles/`. Both are ignored by Git.
+
 ## What Is Versioned
 
 Only `.gitkeep` and this `README.md` are versioned. Real studies, results and logs are ignored by Git.

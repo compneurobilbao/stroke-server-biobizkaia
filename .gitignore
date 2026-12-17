@@ -13,8 +13,14 @@ coverage/
 data/studies/*
 !data/studies/.gitkeep
 data/pre-restore/
+# Reference bundles, their staging copies and the local synthetic stack (scripts/dev/synthetic_stack.sh)
+data/bundles/
+data/incoming/
+data/e2e/
+data/synthetic/
 backups/
 *.log
 .DS_Store
 
 .e2e-cache/
+.synthetic-http-port.compose.yml

@@ -92,7 +92,8 @@ The Python test suite needs a POSIX system (Linux, macOS, WSL or a container); i
 ## Git, branches and review (plan section 7)
 
 - `develop` is the integration branch. One card = one branch from `develop` (`feat/<card-id>-<slug>` unless your brief names another) = one PR against `develop`. Conventional Commits.
-- `main` receives releases only: it is a fast-forward of tagged `develop` commits. Agents never push to `main`.
+- `main` is production (the lab instance runs it) and receives releases only: a release merges `develop` into `main`, with owner approval. Agents never push to `main`.
+- `old` holds the historical master's thesis prototype; it is not maintained and is never a base for work.
 - Agent instruction files (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.opencode/`, `opencode.json`, `docs/ai-development-rules.md`, `docs/agentic-workflow-audit.md`) live on both branches like any other file.
 - **Agents never merge** pull requests, their own or anyone else's. **CI is the source of truth**: a PR is not done until every check is green; if you cannot run something locally, say so and rely on CI.
 - Definition of done: acceptance criteria met and shown in the PR (commands and output); CI green; docs updated; no new Spanish text; no secrets; "Touches" respected; changelog entry (when `CHANGELOG.md` is within the card's scope).
@@ -103,7 +104,7 @@ The Python test suite needs a POSIX system (Linux, macOS, WSL or a container); i
 ## Deployment
 
 - Only with explicit approval from the project owner for that specific tag; never on an agent's own initiative.
-- Only from a tagged commit on `develop` (later `main`). Sequence: check that no real jobs are running → `make backup` → pull images by digest → migrate → smoke test → synthetic end-to-end case → record versions in `docs/operations-manual.md`. Rollback: previous tag, plus restore of the backup if a migration ran.
+- Only from `main` (a release merged from `develop`). Sequence: check that no real jobs are running → `make backup` → pull images by digest → migrate → smoke test → synthetic end-to-end case → record versions in `docs/operations-manual.md`. Rollback: previous tag, plus restore of the backup if a migration ran.
 - Server access uses a dedicated deploy account with minimum rights.
 
 ## Validation before closing a task

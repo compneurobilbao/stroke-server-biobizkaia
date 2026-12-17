@@ -2,6 +2,16 @@
 
 The initial deployment is designed for a single server with Docker Compose.
 
+For a local evaluation or development stack on synthetic data, use `make synthetic-up` instead ([getting-started-synthetic.md](getting-started-synthetic.md)); it writes a throwaway `.env` and must not be used on a server.
+
+## Branches and releases
+
+- `main` is production: the lab instance runs a checkout of `main`. A release merges `develop` into `main`; update the server only from `main` (see "Updating the production instance" below).
+- `develop` is development: pull requests are merged there and CI runs on it.
+- `old` is the historical master's thesis prototype; never deploy it.
+
+Before a release is merged into `main`, `pipelines/stroke-lnm/registry.yaml` must say `published: true` (every step image the `deployment` profile enables is published and pinned), otherwise the server cannot pull the steps.
+
 ## Local Installation
 
 1. Clone or open the repository.
@@ -238,6 +248,10 @@ A legacy case is a case with `deployment_profile = 'legacy'` or with a run whose
 **Variables operators can delete from `.env`.** The settings ignore unknown keys, so leaving them does no harm, but they no longer have any effect: `PROCESSOR_BACKEND`, `PROCESSOR_NAME`, `PROCESSOR_VERSION`, `PROCESSOR_COMMAND`, `PROCESSOR_ENV_PASSTHROUGH`, `COMPNEURO_CONTAINER_IMAGE`, `COMPNEURO_PROJECT_MOUNT`, `COMPNEURO_COMMAND`, `COMPNEURO_ANATPROC_REF`, `WORKER_DOCKERFILE`, `PROCESSING_TIMEOUT_SECONDS`, `ALLOWED_EXTENSIONS`, `GENERATE_OUTPUT_ZIP`, `GENERATE_TECHNICAL_PDF`, `GENERATE_RENDERED_PNG`, `NIFTI_RENDERER`, `NIFTI_RENDER_MAX_FILES`, `NIFTI_RENDER_TIMEOUT_SECONDS`, `TECHNICAL_REPORT_FILENAME`, `BIDS_VALIDATE`, `SHARE_LINK_EXPIRE_HOURS`, `LEGACY_RECOVERY_QUEUED_MINUTES` and `LEGACY_RECOVERY_RUNNING_HOURS`. A `.env` copied from the removed `.env.compneuro.example` keeps working after deleting them. `WORKER_REPLICAS` and `MAX_CONCURRENT_PROCESSING_JOBS` (removed with the default-queue `worker` service in OPS-02) can be deleted too; see `docs/configuration.md`, "Removed settings".
 
 `make backup` and `make restore` now run `make ops-backup` and `make ops-restore`; the old `scripts/backup.sh` and `scripts/restore.sh` are removed.
+
+## Updating the production instance
+
+From the deployment checkout, with no run active (admin dashboard): `make backup`, then `git fetch origin && git checkout main && git pull --ff-only origin main`, then `docker compose up -d --build` (the `api` start command applies the migrations), pull the step images by the digests now in `registry.yaml` ("Pulling by digest" above), run `make smoke` and one synthetic case, and record the versions in `docs/operations-manual.md`. Rollback: check out the previous release commit of `main` and restore the backup if a migration ran.
 
 ## Basic Production
 

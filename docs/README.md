@@ -10,6 +10,7 @@ This folder contains the technical and operational documentation of the platform
 
 ## Main Documents
 
+- `getting-started-synthetic.md`: start here. A local stack on synthetic data (`make synthetic-up`), what the platform is, a guided tour in the web interface and through the API, the synthetic data catalogue, tests and troubleshooting.
 - `plan/IMPLEMENTATION_PLAN.md`: implementation plan for the platform and the pipelines (English).
 - `adr/`: architecture decision records (English).
 - `contracts/`: normative step contract specification (step, pipeline, provenance, bundles, artefact types, versioning).

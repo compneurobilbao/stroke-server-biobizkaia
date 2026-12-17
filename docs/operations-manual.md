@@ -72,6 +72,7 @@ Pipeline runs are driven by `pipeline-worker` (Compose profile `pipelines`); `OR
 ## Maintenance
 
 - Semantic versioning is used: `MAJOR.MINOR.PATCH`.
+- The production instance runs the `main` branch; a release merges `develop` into `main`, and the server is updated from `main` only (`docs/deployment.md`, "Updating the production instance"). `develop` is for development and is not deployed; the branch `old` is the historical thesis prototype.
 - Update `CHANGELOG.md` on each release.
 - Every change to a persistent model requires an Alembic migration.
 - If a step or pipeline changes, follow `docs/contracts/versioning.md` and recreate the affected services.
